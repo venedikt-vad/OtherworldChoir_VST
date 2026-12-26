@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.21)
+project(OtherworldChoir VERSION 2.1.0 LANGUAGES C CXX)
+
+option(OTHERWORLD_BUILD_PLUGIN "Build the Windows x64 VST3 instrument" ON)
+if(OTHERWORLD_BUILD_PLUGIN)
+  if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR
+     CMAKE_GENERATOR_PLATFORM MATCHES "ARM" OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM|arm|aarch64")
+    message(FATAL_ERROR "Use MSVC targeting Windows x64, or set OTHERWORLD_BUILD_PLUGIN=OFF for core tests")
+  endif()
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+include(CTest)
+add_library(OtherworldDSP STATIC Core/Choir.cpp)
+target_include_directories(OtherworldDSP PUBLIC Core)
+target_compile_features(OtherworldDSP PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  add_executable(OtherworldCoreTests Tests/CoreTests.cpp)
+  target_link_libraries(OtherworldCoreTests PRIVATE OtherworldDSP)
+  add_test(NAME OtherworldCoreTests COMMAND OtherworldCoreTests)
+endif()
+if(OTHERWORLD_BUILD_PLUGIN)
+  add_subdirectory(Plugin)
+endif()

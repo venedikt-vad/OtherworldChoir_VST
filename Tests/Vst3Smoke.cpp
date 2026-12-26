@@ -1,0 +1,275 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include "Parameters.h"
+#include "pluginterfaces/base/ibstream.h"
+#include "pluginterfaces/base/ipluginbase.h"
+#include "pluginterfaces/gui/iplugview.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/vst/ivstevents.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cwchar>
+#include <objidl.h>
+namespace Gdiplus { using std::min; using std::max; }
+#include <gdiplus.h>
+#pragma comment(lib,"gdiplus.lib")
+#pragma comment(lib,"gdi32.lib")
+
+using namespace Steinberg;
+using namespace Steinberg::Vst;
+namespace {
+void check(bool ok, const char* what) {
+  if (!ok) { std::fprintf(stderr, "VST3: %s\n", what); std::exit(1); }
+}
+template<class T> struct Borrowed : T {
+  tresult PLUGIN_API queryInterface(const TUID, void** out) override { *out = nullptr; return kNoInterface; }
+  uint32 PLUGIN_API addRef() override { return 1; }
+  uint32 PLUGIN_API release() override { return 1; }
+};
+
+// Optional local snapshots of the plug-in client area, for layout review.
+void capture(HWND child, RECT bounds, const wchar_t* name) {
+  Gdiplus::GdiplusStartupInput input;
+  ULONG_PTR token{};
+  check(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok,"PNG initialization failed");
+  HDC dc=GetDC(child), copy=CreateCompatibleDC(dc);
+  auto bitmap=CreateCompatibleBitmap(dc,bounds.right,bounds.bottom);
+  auto previous=SelectObject(copy,bitmap);
+  check(BitBlt(copy,0,0,bounds.right,bounds.bottom,dc,0,0,SRCCOPY)!=0,"Client capture failed");
+  SelectObject(copy,previous);
+  {
+    Gdiplus::Bitmap image(bitmap,nullptr);
+    const CLSID png{0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
+    check(image.Save(name,&png,nullptr)==Gdiplus::Ok,"Could not save screenshot");
+  }
+  DeleteObject(bitmap); DeleteDC(copy); ReleaseDC(child,dc);
+  Gdiplus::GdiplusShutdown(token);
+}
+struct Stream final : Borrowed<IBStream> {
+  std::array<char, 4096> bytes{};
+  int64 size = 0, pos = 0;
+  tresult PLUGIN_API read(void* out, int32 n, int32* count) override {
+    if (n < 0) return kInvalidArgument;
+    const auto len = static_cast<int32>(std::min<int64>(size - pos, n));
+    std::memcpy(out, bytes.data() + pos, len);
+    pos += len;
+    if (count) *count = len;
+    return len == n ? kResultOk : kResultFalse;
+  }
+  tresult PLUGIN_API write(void* src, int32 n, int32* count) override {
+    if (n < 0 || n > static_cast<int64>(bytes.size()) - pos) return kInvalidArgument;
+    std::memcpy(bytes.data() + pos, src, n);
+    pos += n; size = std::max(pos, size);
+    if (count) *count = n;
+    return kResultOk;
+  }
+  tresult PLUGIN_API seek(int64 n, int32 mode, int64* result) override {
+    const auto next = mode == kIBSeekCur ? pos + n : mode == kIBSeekEnd ? size + n : n;
+    if (next < 0 || next > size) return kInvalidArgument;
+    pos = next;
+    if (result) *result = pos;
+    return kResultOk;
+  }
+  tresult PLUGIN_API tell(int64* result) override { *result = pos; return kResultOk; }
+};
+struct Notes final : Borrowed<IEventList> {
+  std::array<Event, 3> events{};
+  int32 count = 0;
+  int32 PLUGIN_API getEventCount() override { return count; }
+  tresult PLUGIN_API getEvent(int32 i, Event& event) override {
+    if (i < 0 || i >= count) return kInvalidArgument;
+    event = events[i]; return kResultOk;
+  }
+  tresult PLUGIN_API addEvent(Event& event) override {
+    if (count == events.size()) return kResultFalse;
+    events[count++] = event; return kResultOk;
+  }
+  void add(bool on, int pitch, int offset) {
+    Event event{};
+    event.sampleOffset = offset;
+    if (on) {
+      event.type = Event::kNoteOnEvent;
+      event.noteOn = {0, static_cast<int16>(pitch), 0, 1.f, 0, pitch};
+    } else {
+      event.type = Event::kNoteOffEvent;
+      event.noteOff.channel = 0;
+      event.noteOff.pitch = static_cast<int16>(pitch);
+      event.noteOff.noteId = pitch;
+    }
+    check(addEvent(event) == kResultOk, "Too many test notes");
+  }
+};
+}
+
+int wmain(int argc, wchar_t** argv) {
+  check(argc > 1, "Pass the VST3 module path");
+  const auto module = LoadLibraryW(argv[1]);
+  check(module != nullptr, "Module could not load");
+  const auto init = reinterpret_cast<bool (PLUGIN_API*)()>(GetProcAddress(module, "InitDll"));
+  const auto exitDll = reinterpret_cast<bool (PLUGIN_API*)()>(GetProcAddress(module, "ExitDll"));
+  const auto getFactory = reinterpret_cast<IPluginFactory* (PLUGIN_API*)()>(GetProcAddress(module, "GetPluginFactory"));
+  check(init && exitDll && getFactory && init(), "Module initialization failed");
+  auto* factory = getFactory();
+  PClassInfo cls{};
+  check(factory && factory->getClassInfo(0, &cls) == kResultOk && std::strcmp(cls.name, "OtherworldChoir") == 0,
+        "Instrument class missing");
+  IComponent* component = nullptr;
+  IAudioProcessor* audio = nullptr;
+  IEditController* ctrl = nullptr;
+  check(factory->createInstance(cls.cid, INLINE_UID_OF(IComponent), reinterpret_cast<void**>(&component)) == kResultOk &&
+    component && component->initialize(nullptr) == kResultOk, "Component initialization failed");
+  check(component->queryInterface(INLINE_UID_OF(IAudioProcessor), reinterpret_cast<void**>(&audio)) == kResultOk &&
+    component->queryInterface(INLINE_UID_OF(IEditController), reinterpret_cast<void**>(&ctrl)) == kResultOk,
+    "Missing audio or edit interface");
+  check(ctrl->setParamNormalized(otherworld::Vowel, .75) == kResultOk, "Vowel cannot be edited");
+  ctrl->setParamNormalized(otherworld::Sync,1.);
+  Stream state;
+  check(component->getState(&state) == kResultOk && state.size > 0, "State save failed");
+  ctrl->setParamNormalized(otherworld::Vowel, 0);
+  ctrl->setParamNormalized(otherworld::Sync,0.);
+  state.pos = 0;
+  check(component->setState(&state) == kResultOk && std::abs(ctrl->getParamNormalized(otherworld::Vowel) - .75) < .002 &&
+        ctrl->getParamNormalized(otherworld::Sync)>.999,"State did not restore vowel morph and sync");
+  auto legacy = state;
+  legacy.pos=0;
+  legacy.size=16*sizeof(double)+4;
+  std::memset(legacy.bytes.data()+legacy.size-4,0,4);
+  ctrl->setParamNormalized(otherworld::Singers,1.);
+  ctrl->setParamNormalized(otherworld::Vowel,0.);
+  check(component->setState(&legacy)==kResultOk && std::abs(ctrl->getParamNormalized(otherworld::Vowel)-.75)<.002 &&
+        std::abs(ctrl->getParamNormalized(otherworld::Singers)-.2)<.002,"Legacy state did not restore old parameters and initialize new ones");
+  state.pos=0; --state.size;
+  check(component->setState(&state)!=kResultOk,"Truncated state accepted");
+
+  SpeakerArrangement stereo = SpeakerArr::kStereo;
+  constexpr int block = 1024;
+  ProcessSetup setup{kRealtime, kSample32, block, 48000.};
+  check(component->getBusCount(kAudio, kInput) == 0 && component->getBusCount(kEvent, kInput) == 1 &&
+    audio->setBusArrangements(nullptr, 0, &stereo, 1) == kResultOk &&
+    audio->setupProcessing(setup) == kResultOk && component->activateBus(kAudio, kOutput, 0, true) == kResultOk &&
+    component->activateBus(kEvent, kInput, 0, true) == kResultOk && component->setActive(true) == kResultOk &&
+    audio->setProcessing(true) == kResultOk, "Expected a stereo instrument and MIDI input");
+  std::array<float, block> l{}, r{};
+  float* channels[] = {l.data(), r.data()};
+  AudioBusBuffers bus;
+  bus.numChannels = 2;
+  bus.channelBuffers32 = channels;
+  ProcessData data;
+  data.symbolicSampleSize = kSample32;
+  data.numSamples = block;
+  data.numOutputs = 1;
+  data.outputs = &bus;
+  Notes notes;
+  notes.add(true, 60, 64); notes.add(true, 64, 91); notes.add(true, 67, 128);
+  data.inputEvents = &notes;
+  check(audio->process(data) == kResultOk && std::all_of(l.begin(), l.begin()+64, [](float x){return x == 0;}) &&
+    std::any_of(l.begin()+64, l.end(), [](float x){return std::abs(x) > .0001f;}), "Note offsets or audio output failed");
+  data.inputEvents = nullptr;
+  for (int i = 0; i < 40; ++i) check(audio->process(data) == kResultOk, "Held chord processing failed");
+  check(l != r && std::any_of(l.begin(), l.end(), [](float x){return std::abs(x) > .01f;}), "Held chord is silent or mono");
+  notes.count = 0;
+  notes.add(false, 60, 0); notes.add(false, 64, 0); notes.add(false, 67, 0);
+  data.inputEvents = &notes;
+  check(audio->process(data) == kResultOk, "Note-off failed");
+  data.inputEvents = nullptr;
+  for (int i = 0; i < 375; ++i) check(audio->process(data) == kResultOk, "Release block failed");
+  check(std::all_of(l.begin(), l.end(), [](float x){return std::abs(x) < .0001f;}), "Notes did not release");
+  check(audio->getLatencySamples() == 0 && audio->getTailSamples() >= 48000, "Unexpected latency or tail report");
+
+  const bool screens = argc>2 && std::wcscmp(argv[2],L"--screens")==0;
+  if (screens || (argc > 2 && std::wcscmp(argv[2], L"--editor") == 0)) {
+    HWND parent = CreateWindowExW(0, L"STATIC", L"OtherworldChoir test host", WS_OVERLAPPEDWINDOW,
+      0, 0, 960, 760, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    auto* view = ctrl->createView(ViewType::kEditor);
+    check(parent && view && view->isPlatformTypeSupported(kPlatformTypeHWND) == kResultOk &&
+      view->attached(parent, kPlatformTypeHWND) == kResultOk, "Editor could not attach");
+    const HWND child = GetWindow(parent, GW_CHILD);
+    check(child != nullptr, "Editor window not created");
+    RECT bounds{};
+    check(GetClientRect(child, &bounds) && bounds.right > 0 &&
+          std::abs(double(bounds.bottom)/bounds.right - 706./920.) < .01, "Editor aspect ratio is wrong");
+    ShowWindow(parent, SW_SHOWNOACTIVATE);
+    const auto pump = [] {
+      MSG msg{};
+      for (int i = 0; i < 12; ++i) {
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+          TranslateMessage(&msg);
+          DispatchMessageW(&msg);
+        }
+        Sleep(8);
+      }
+    };
+    pump();
+    const auto point = [&](int x, int y) { return MAKELPARAM(x*bounds.right/920, y*bounds.bottom/706); };
+    const auto click = [&](int x,int y) {
+      SendMessageW(child, WM_LBUTTONDOWN, MK_LBUTTON, point(x,y));
+      SendMessageW(child, WM_LBUTTONUP, 0, point(x,y));
+      pump();
+    };
+    const double before = ctrl->getParamNormalized(otherworld::Attack);
+    // A grab through the numeric readout must start from the current value,
+    // even when the last pointer event was on a different control.
+    for (int x : {67,46}) {
+      SendMessageW(child, WM_MOUSEMOVE, 0, point(848,665));
+      SendMessageW(child, WM_LBUTTONDOWN, MK_LBUTTON, point(x,559));
+      SendMessageW(child, WM_MOUSEMOVE, MK_LBUTTON, point(x,561));
+      const double nudged = ctrl->getParamNormalized(otherworld::Attack);
+      check(nudged<before && before-nudged<.035,"Small downward grab jumped or failed to move");
+      SendMessageW(child, WM_MOUSEMOVE, MK_LBUTTON, point(x,559));
+      SendMessageW(child, WM_LBUTTONUP, 0, point(x,559));
+      check(std::abs(ctrl->getParamNormalized(otherworld::Attack)-before)<.001,"Return drag changed pickup value");
+    }
+    SendMessageW(child, WM_LBUTTONDOWN, MK_LBUTTON, point(67,550));
+    SendMessageW(child, WM_MOUSEMOVE, MK_LBUTTON, point(67,520));
+    SendMessageW(child, WM_LBUTTONUP, 0, point(67,520));
+    pump();
+    check(std::abs(ctrl->getParamNormalized(otherworld::Attack) - before) > .001, "Envelope knob did not respond");
+    click(780,40);
+    check(ctrl->getParamNormalized(otherworld::Bass)>.71 && ctrl->getParamNormalized(otherworld::Formant)<.22,
+          "Factory patch did not change host parameters");
+    if (screens) {
+      notes.count=0;
+      notes.add(true,55,0);
+      data.inputEvents=&notes;
+      for (int i=0;i<36;++i) {
+        check(audio->process(data)==kResultOk,"Editor audition failed");
+        data.inputEvents=nullptr;
+      }
+      pump();
+      capture(child,bounds,L"choir.png");
+    }
+    click(210,90);
+    if (screens) capture(child,bounds,L"effects.png");
+    click(474,385);
+    check(ctrl->getParamNormalized(otherworld::Freeze)>.9,"Effects page did not enable freeze");
+    click(474,385);
+    click(339,90);
+    if (screens) capture(child,bounds,L"motion.png");
+    const auto oldAmount = ctrl->getParamNormalized(otherworld::Amount);
+    SendMessageW(child, WM_MOUSEMOVE, 0, point(117,538));
+    SendMessageW(child, WM_LBUTTONDOWN, MK_LBUTTON, point(117,538));
+    SendMessageW(child, WM_MOUSEMOVE, MK_LBUTTON, point(117,494));
+    SendMessageW(child, WM_LBUTTONUP, 0, point(117,494));
+    pump();
+    std::printf("Motion drag: %.3f -> %.3f\n",oldAmount,ctrl->getParamNormalized(otherworld::Amount));
+    check(std::abs(ctrl->getParamNormalized(otherworld::Amount)-oldAmount)>.001,"Motion amount did not respond");
+    click(87,90);
+    check(view->removed() == kResultOk, "Editor could not detach");
+    view->release();
+    DestroyWindow(parent);
+  }
+  audio->setProcessing(false);
+  component->setActive(false);
+  ctrl->release(); audio->release();
+  component->terminate(); component->release();
+  factory->release();
+  exitDll();
+  FreeLibrary(module);
+}
