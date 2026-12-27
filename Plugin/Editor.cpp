@@ -45,14 +45,21 @@ void atmosphere(IGraphics& g, IRECT bounds, float t) {
   glow(411+304*std::sin(t*.081f),613+123*std::sin(t*.148f),378,{80,48,105,209});
 }
 
-void section(IGraphics& g, IRECT r, const char* name, IColor c) {
+void sectionSurface(IGraphics& g, IRECT r) {
   constexpr float radius=8;
   g.FillRoundRect({44,4,7,21},{r.L,r.T+3,r.R,r.B+3},radius);
   g.PathRoundRect(r,radius);
   g.PathFill(IPattern::CreateLinearGradient(r.L,r.T,r.L+r.W()*.2f,r.B,
     {{{212,30,37,59},0.f},{{235,17,21,39},1.f}}));
-  g.FillCircle(c,r.L+19,r.T+21,3);
-  text(g,name,{r.L+31,r.T+5,r.R-10,r.T+37},13,ink,EAlign::Near,bold);
+}
+
+void sectionTitle(IGraphics& g, IRECT r, const char* name, IColor c=ink) {
+  text(g,name,{r.L+16,r.T+5,r.R-10,r.T+37},13,c,EAlign::Near,bold);
+}
+
+void section(IGraphics& g, IRECT r, const char* name) {
+  sectionSurface(g,r);
+  sectionTitle(g,r,name);
 }
 
 void grid(IGraphics& g, IRECT r) {
@@ -99,10 +106,10 @@ void envelope(IGraphics& g, const Params& p) {
 }
 
 void choirPage(IGraphics& g, const Params& p, const Display& d) {
-  section(g,{24,122,328,348},"VOWEL MORPH",mint);
-  section(g,{344,122,896,348},"SINGERS",mint);
-  section(g,{24,364,328,609},"ENVELOPE",mint);
-  section(g,{344,364,896,609},"OCTAVE LAYERS",blue);
+  section(g,{24,122,328,348},"VOWEL MORPH");
+  section(g,{344,122,896,348},"SINGERS");
+  section(g,{24,364,328,609},"ENVELOPE");
+  section(g,{344,364,896,609},"OCTAVE LAYERS");
   grid(g,{38,163,314,253});
   const bool live = d.notes.load()>0;
   const float vowel = live ? d.vowel[0].load() : p[Vowel];
@@ -171,10 +178,11 @@ void spectrum(IGraphics& g, const Params& p, const Display& d) {
 }
 
 void effectsPage(IGraphics& g, const Params& p, const Display& d) {
-  section(g,{24,122,558,348},"CHORUS",violet);
-  section(g,{574,122,896,348},"CHARACTER",blue);
-  section(g,{24,364,558,609},"REVERB",blue);
-  section(g,{574,364,896,609},"SHIMMER",violet);
+  section(g,{24,122,558,348},"CHORUS");
+  section(g,{574,122,896,348},"CHARACTER");
+  sectionSurface(g,{24,364,896,609});
+  sectionTitle(g,{24,364,558,609},"REVERB",blue);
+  sectionTitle(g,{574,364,896,609},"SHIMMER",violet);
   text(g,"OUTPUT  /  FILTER",{719,130,878,156},10,muted,EAlign::Far);
   spectrum(g,p,d);
   grid(g,{40,162,542,236});
@@ -212,7 +220,7 @@ void effectsPage(IGraphics& g, const Params& p, const Display& d) {
 }
 
 void motionPage(IGraphics& g, const Params& p, const Display& d) {
-  section(g,{24,122,896,609},"VOWEL MOTION",blue);
+  section(g,{24,122,896,609},"VOWEL MOTION");
   const float phase = d.cycles.load();
   const int sync = int(p[Sync]);
   char status[100];
@@ -244,7 +252,7 @@ void motionPage(IGraphics& g, const Params& p, const Display& d) {
 }
 
 void footer(IGraphics& g, const Display& d) {
-  section(g,{24,623,896,694},"OUTPUT",mint);
+  section(g,{24,623,896,694},"OUTPUT");
   char count[32]; std::snprintf(count,sizeof(count),"%d / 16 notes",d.notes.load());
   text(g,count,{42,657,142,683},11,muted);
   const unsigned start = d.sweep.load(std::memory_order_acquire);
@@ -424,20 +432,22 @@ IVStyle style(IColor accent) {
 
 class ChoirKnob final : public IVKnobControl {
   float previousY = 0;
+  const float pointerScale;
 public:
-  ChoirKnob(IRECT bounds, Param param, const char* name, IColor accent)
-    : IVKnobControl(bounds,param,name,style(accent)) {
+  ChoirKnob(IRECT bounds, Param param, const char* name, IColor accent, bool compact=false)
+    : IVKnobControl(bounds,param,name,style(accent).WithShowLabel(!compact).WithShowValue(!compact)),
+      pointerScale(compact ? .55f : 1.f) {
     mHideCursorOnDrag=false;
   }
   void DrawPointer(IGraphics& g,float angle,float cx,float cy,float radius) override {
     const float a=angle*tau/360.f;
     const float dx=std::sin(a), dy=-std::cos(a);
-    const float x=cx+dx*(radius+3), y=cy+dy*(radius+3);
-    const float x0=cx+dx*(radius-3), y0=cy+dy*(radius-3);
-    g.DrawLine(bg,x0,y0,x,y,nullptr,5);
-    g.FillCircle(bg,x,y,4);
-    g.DrawLine(ink,x0,y0,x,y,nullptr,2.6f);
-    g.FillCircle(ink,x,y,2.7f);
+    const float x=cx+dx*(radius+3*pointerScale), y=cy+dy*(radius+3*pointerScale);
+    const float x0=cx+dx*(radius-3*pointerScale), y0=cy+dy*(radius-3*pointerScale);
+    g.DrawLine(bg,x0,y0,x,y,nullptr,5*pointerScale);
+    g.FillCircle(bg,x,y,4*pointerScale);
+    g.DrawLine(ink,x0,y0,x,y,nullptr,2.6f*pointerScale);
+    g.FillCircle(ink,x,y,2.7f*pointerScale);
   }
   void OnMouseDown(float x,float y,const IMouseMod& mod) override {
     // The readout is part of the drag surface. IVKnobControl normally routes
@@ -488,10 +498,12 @@ void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
       {Vibrato,"Vibrato"},{Formant,"Formant"},{Air,"Air"},{Width,"Width"}});
   row(31,321,505,mint,{{Attack,"Attack"},{Decay,"Decay"},{Sustain,"Sustain"},{Release,"Release"}});
   page=1;
-  row(31,551,246,violet,{{ChorusVoices,"Voices"},{ChorusMix,"Mix"},{ChorusRate,"Rate"},{ChorusDepth,"Depth"},
+  add(new ChoirKnob({100,129,128,157},ChorusMix,"",violet,true));
+  row(31,551,246,violet,{{ChorusVoices,"Voices"},{ChorusRate,"Rate"},{ChorusDepth,"Depth"},
       {ChorusFeedback,"Feedback"},{Spread,"Spread"}});
   row(580,890,246,blue,{{Cutoff,"Cutoff"},{Resonance,"Resonance"},{Warmth,"Warmth"},{Darkness,"Darkness"}});
-  row(29,553,505,blue,{{ReverbMix,"Mix"},{Size,"Size"},{ReverbDecay,"Decay"},{PreDelay,"Pre-delay"},
+  add(new ChoirKnob({95,371,123,399},ReverbMix,"",blue,true));
+  row(29,553,505,blue,{{Size,"Size"},{ReverbDecay,"Decay"},{PreDelay,"Pre-delay"},
       {Diffusion,"Diffusion"},{ReverbTone,"Tone"},{LowCut,"Low Cut"},{Modulation,"Modulate"}});
   add(new IVToggleControl({405,370,543,400},Freeze,"",style(blue).WithShowLabel(false),"Freeze","FROZEN"));
   row(580,890,505,violet,{{Shimmer,"Amount"},{ShiftFeedback,"Feedback"},{ShiftPitch,"Pitch trim"},{Damping,"Damping"}});

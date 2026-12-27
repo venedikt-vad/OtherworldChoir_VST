@@ -6,7 +6,7 @@ OtherworldChoir 2.1 is a 64-bit Windows instrument (VST3 and CLAP) built in C++2
 
 1. Close FL Studio, run the setup EXE and select VST3. Keep the standard folder unless your host scans another location. For a local VST3-only install from an existing Release build, run **`Install-OtherworldChoir.cmd`** instead.
 2. In FL Studio, open **Options → Manage plugins**, turn on **Verify plugins**, and click **Find installed plugins**. For an updated build, also enable **Rescan previously verified plugins**.
-3. Add **OtherworldChoir** as a generator in the Channel Rack. Start with a held chord around MIDI notes 48–67 and move the **Vowel Morph** slider while it plays.
+3. Add **OtherworldChoir** as a generator in the Channel Rack. Hold a chord around MIDI notes 48–67 and move your mod wheel (MIDI CC1) or the **Vowel Morph** slider to sweep from AAH through OOH to EEH.
 
 Build output: `build-release/out/OtherworldChoir.vst3`.
 
@@ -49,7 +49,7 @@ The signal passes through Character → Chorus → Reverb with shimmer → Outpu
 - **Character:** cutoff and resonance shape a low-pass filter. Darkness rolls off treble and emphasizes lows. Warmth applies soft saturation. The blue line previews the filter over the live mint output spectrum.
 - **Chorus:** 1–8 modulated stereo delays. This count is independent of Singers. Rate, depth, feedback and stereo spread set their movement. The display shows a two-second window of the left delay paths.
 - **Reverb:** size changes the internal delay lengths, pre-delay offsets the onset, diffusion scatters early reflections, and modulation moves the delay taps. Tone controls high-frequency damping; low cut filters the input. The preview illustrates early reflections and five seconds of decay. **Freeze** captures the current room tail. Engage it after playing a chord, then turn it off to let the room decay. The audio in the frozen buffer is not stored with a patch.
-- **Shimmer:** feeds shifted room audio back into the reverb. Select Heaven (+12), Abyss (−12), Fifth (+7) or Dual (both octaves). Pitch trim adds ±12 semitones. Raise reverb mix and decay to hear successive passes. Feedback recirculates the shifted signal and damping softens it.
+- **Shimmer:** feeds shifted room audio back into the reverb. Select Heaven (+12), Abyss (−12), Fifth (+7) or Dual (both octaves). Pitch trim adds ±12 semitones. The small knob beside **Reverb** mixes the entire wet signal, including shimmer. Feedback adds recirculation without cutting the fresh room signal, and damping softens it.
 
 ### Motion
 

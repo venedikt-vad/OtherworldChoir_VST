@@ -81,6 +81,27 @@ int main() {
   measure(choir, 44100 * 5);
   check(measure(choir, 4096).rms < .0001, "Reverb did not decay");
 
+  const auto shimmerDifference = [&](float feedback, float mix) {
+    auto s = defaults();
+    s[Attack] = 2; s[ChorusMix] = 0; s[ReverbMix] = mix;
+    s[Shimmer] = 100; s[ShiftFeedback] = feedback;
+    Choir upper, lower;
+    s[ShiftMode] = 0; upper.prepare(48000, s);
+    s[ShiftMode] = 1; lower.prepare(48000, s);
+    upper.midi(0x90, 52, 120); lower.midi(0x90, 52, 120);
+    double energy = 0;
+    for (int i=0; i<48000; ++i) {
+      const auto a = upper.tick(), b = lower.tick();
+      energy += (a.l-b.l)*(a.l-b.l) + (a.r-b.r)*(a.r-b.r);
+    }
+    return std::sqrt(energy/48000);
+  };
+  const float maxShiftFeedback = float(specs[ShiftFeedback].max);
+  const auto shimmerAtZero = shimmerDifference(0, 100);
+  check(shimmerAtZero>.0001 && shimmerDifference(maxShiftFeedback, 100)>shimmerAtZero*.5,
+        "Shimmer stopped responding to new notes at maximum feedback");
+  check(shimmerDifference(maxShiftFeedback, 0)==0, "Shimmer leaked into the dry mix");
+
   for (const auto& preset : patches) {
     choir.prepare(48000,preset.p);
     choir.midi(0x90,52,118);
@@ -124,7 +145,7 @@ int main() {
   }
   p=defaults(); p[Singers]=16; p[ChorusVoices]=8; p[ChorusDepth]=20; p[ChorusFeedback]=75;
   p[Heaven]=p[Abyss]=p[Bass]=p[Shimmer]=p[Amount]=100; p[ShiftMode]=3;
-  p[ShiftFeedback]=90; p[Modulation]=100; p[Size]=100; p[Diffusion]=100;
+  p[ShiftFeedback]=maxShiftFeedback; p[Modulation]=100; p[Size]=100; p[Diffusion]=100;
   choir.prepare(48000,p);
   for (int i=0;i<16;++i) choir.midi(0x90,40+i,115);
   const auto start=std::chrono::steady_clock::now();

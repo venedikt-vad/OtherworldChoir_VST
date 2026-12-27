@@ -8,6 +8,7 @@
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "pluginterfaces/vst/ivstevents.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
 
 #include <algorithm>
 #include <array>
@@ -128,6 +129,12 @@ int wmain(int argc, wchar_t** argv) {
   check(component->queryInterface(INLINE_UID_OF(IAudioProcessor), reinterpret_cast<void**>(&audio)) == kResultOk &&
     component->queryInterface(INLINE_UID_OF(IEditController), reinterpret_cast<void**>(&ctrl)) == kResultOk,
     "Missing audio or edit interface");
+  IMidiMapping* mapping = nullptr;
+  ParamID mapped = kNoParamId;
+  check(ctrl->queryInterface(INLINE_UID_OF(IMidiMapping), reinterpret_cast<void**>(&mapping)) == kResultOk && mapping &&
+    mapping->getMidiControllerAssignment(0, 0, kCtrlModWheel, mapped) == kResultOk && mapped == otherworld::Vowel,
+    "Mod wheel does not map to Vowel Morph");
+  mapping->release();
   check(ctrl->setParamNormalized(otherworld::Vowel, .75) == kResultOk, "Vowel cannot be edited");
   ctrl->setParamNormalized(otherworld::Sync,1.);
   Stream state;
@@ -247,6 +254,15 @@ int wmain(int argc, wchar_t** argv) {
     }
     click(210,90);
     if (screens) capture(child,bounds,L"effects.png");
+    const auto checkMix = [&](otherworld::Param param, int x, int y, const char* message) {
+      const auto oldMix = ctrl->getParamNormalized(param);
+      SendMessageW(child, WM_LBUTTONDOWN, MK_LBUTTON, point(x,y));
+      SendMessageW(child, WM_MOUSEMOVE, MK_LBUTTON, point(x,y-10));
+      SendMessageW(child, WM_LBUTTONUP, 0, point(x,y-10));
+      check(ctrl->getParamNormalized(param)>oldMix,message);
+    };
+    checkMix(otherworld::ChorusMix,114,143,"Chorus header knob did not adjust the wet mix");
+    checkMix(otherworld::ReverbMix,109,385,"Reverb header knob did not adjust the wet mix");
     click(474,385);
     check(ctrl->getParamNormalized(otherworld::Freeze)>.9,"Effects page did not enable freeze");
     click(474,385);

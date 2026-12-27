@@ -11,6 +11,8 @@ public:
   void ProcessBlock(iplug::sample** inputs, iplug::sample** outputs, int frames) override;
 #if defined(VST3_API)
   Steinberg::tresult PLUGIN_API setState(Steinberg::IBStream* stream) override;
+  Steinberg::tresult PLUGIN_API getMidiControllerAssignment(Steinberg::int32 busIndex, Steinberg::int16 channel,
+    Steinberg::Vst::CtrlNumber cc, Steinberg::Vst::ParamID& tag) override;
 #endif
   otherworld::Params readParams() const;
   void apply(const otherworld::Params& p);

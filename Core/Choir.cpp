@@ -495,9 +495,11 @@ Stereo Choir::reverb(Stereo in) noexcept {
   // Project the room onto a unit vector, then replace part of that component
   // with shifted audio. Freeze bypasses injection and damping at integer delays.
   const float projection = a+c;
-  const float fb = smooth_[ShiftFeedback]*.01f;
-  shifted_ = shift((1-fb)*projection + fb*shifted_);
-  const float pitchReturn = amount*(1-freeze)*(.9f*shifted_ - projection);
+  // Keep feeding fresh room audio at every setting. Budget the shifter's
+  // own feedback and its return to the room together (.7 / (1 - .25) < 1).
+  const float fb = .25f*smooth_[ShiftFeedback]/float(specs[ShiftFeedback].max);
+  shifted_ = shift(projection + fb*shifted_);
+  const float pitchReturn = amount*(1-freeze)*(.7f*shifted_ - projection);
   const auto loop = [&](int i,float src,float sample) {
     room_[i].push(quiet(src + std::lerp(feedback_[i],1.f,freeze)*sample));
   };

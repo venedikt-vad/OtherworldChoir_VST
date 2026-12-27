@@ -3,6 +3,7 @@
 #include "IPlug_include_in_plug_src.h"
 #if defined(VST3_API)
 #include "pluginterfaces/base/ibstream.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
 #endif
 
 #include <algorithm>
@@ -54,6 +55,15 @@ void OtherworldChoir::apply(const Params& p) {
 }
 
 #if defined(VST3_API)
+Steinberg::tresult PLUGIN_API OtherworldChoir::getMidiControllerAssignment(Steinberg::int32 busIndex,
+    Steinberg::int16 channel, Steinberg::Vst::CtrlNumber cc, Steinberg::Vst::ParamID& tag) {
+  if (busIndex == 0 && channel >= 0 && channel < 16 && cc == Steinberg::Vst::kCtrlModWheel) {
+    tag = Vowel;
+    return Steinberg::kResultTrue;
+  }
+  return iplug::Plugin::getMidiControllerAssignment(busIndex, channel, cc, tag);
+}
+
 Steinberg::tresult PLUGIN_API OtherworldChoir::setState(Steinberg::IBStream* stream) {
   // iPlug writes raw doubles followed by the 32-bit bypass flag. Keep v1's
   // sixteen-value prefix and accept a final short read even with kResultFalse.
@@ -104,7 +114,13 @@ void OtherworldChoir::OnReset() {
 void OtherworldChoir::ProcessMidiMsg(const IMidiMsg& msg) {
   switch (msg.StatusMsg()) {
     case IMidiMsg::kControlChange:
-      if (msg.mData1 != 64 && msg.mData1 != 120 && msg.mData1 != 121 && msg.mData1 != 123) return;
+      switch (msg.mData1) {
+#if defined(CLAP_API)
+        case IMidiMsg::kModWheel:
+#endif
+        case 64: case 120: case 121: case 123: break;
+        default: return;
+      }
       [[fallthrough]];
     case IMidiMsg::kNoteOn: case IMidiMsg::kNoteOff: case IMidiMsg::kPitchWheel:
       if (count_ == events_.size()) overflow_ = true;
@@ -115,7 +131,7 @@ void OtherworldChoir::ProcessMidiMsg(const IMidiMsg& msg) {
 }
 
 void OtherworldChoir::ProcessBlock(sample**, sample** out, int frames) {
-  const auto params = readParams();
+  auto params = readParams();
   choir_.setParams(params);
   choir_.transport(GetTempo(),GetPPQPos(),GetTransportIsRunning());
   const int tail = params[Freeze] > .5f ? kTailInfinite : int(GetSampleRate()*Choir::tailSeconds);
@@ -126,9 +142,23 @@ void OtherworldChoir::ProcessBlock(sample**, sample** out, int frames) {
       return due(a) != due(b) ? due(a) < due(b) : a.order < b.order;
     });
     unsigned next = 0;
+#if defined(CLAP_API)
+    bool movedWheel = false;
+#endif
     for (int i = 0; i < frames; ++i) {
       while (next < count_ && due(events_[next]) == i) {
         const auto& event = events_[next++].midi;
+#if defined(CLAP_API)
+        // CLAP delivers the wheel as raw MIDI; use the same parameter the editor controls.
+        if (event.StatusMsg() == IMidiMsg::kControlChange && event.mData1 == IMidiMsg::kModWheel) {
+          auto* vowel = GetParam(Vowel);
+          vowel->SetNormalized(event.mData2 / 127.);
+          params[Vowel] = static_cast<float>(vowel->Value());
+          choir_.setParams(params);
+          movedWheel = true;
+          continue;
+        }
+#endif
         choir_.midi(event.mStatus, event.mData1, event.mData2);
       }
       const auto frame = choir_.tick();
@@ -144,6 +174,9 @@ void OtherworldChoir::ProcessBlock(sample**, sample** out, int frames) {
       out[0][i] = frame.l;
       out[1][i] = frame.r;
     }
+#if defined(CLAP_API)
+    if (movedWheel) SendParameterValueFromAPI(Vowel, GetParam(Vowel)->Value(), false);
+#endif
     if (peakL_ < 1e-7f) peakL_ = 0;
     if (peakR_ < 1e-7f) peakR_ = 0;
     display_.left.store(peakL_, std::memory_order_relaxed);
