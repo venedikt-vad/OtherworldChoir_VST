@@ -20,6 +20,7 @@ using Display = OtherworldChoir::Display;
 namespace fs = std::filesystem;
 const IColor bg{255,0xF2,0xF7,0xFF}, diamond{255,0x88,0x99,0xAD};
 const IColor paper{255,255,255,255}, plot{156,237,243,251};
+const IColor popupPaper{255,0xF7,0xFA,0xFF};
 const IColor gridLine{255,224,230,238}, rim{255,174,185,198};
 const IColor ink{255,0,0,0}, muted{255,67,78,92};
 const IColor accent{255,181,189,198}, accentWash{255,226,231,237};
@@ -510,7 +511,7 @@ class CreatorInfo final : public IControl {
   const IRECT link{416,346,504,374}, close{644,258,680,294};
   PopupMotion motion;
   void drawCard(IGraphics& g) {
-    g.FillRoundRect(paper,card,12);
+    g.FillRoundRect(popupPaper,card,12);
     g.DrawLine(muted,656,270,668,282,nullptr,1.5f);
     g.DrawLine(muted,656,282,668,270,nullptr,1.5f);
     text(g,"OtherworldChoir",{270,266,650,302},21,ink,EAlign::Center,bold);
@@ -825,7 +826,7 @@ public:
   }
 private:
   void drawCard(IGraphics& g) {
-    g.FillRoundRect(paper.WithOpacity(.85f),card,12);
+    g.FillRoundRect(popupPaper,card,12);
     g.DrawRoundRect(rim,card,12);
     label(g,"Preset Browser",{132,88,740,122},23,ink,EAlign::Near,bold);
     const float cx=closeBox.MW(), cy=closeBox.MH();
@@ -1139,6 +1140,18 @@ IVStyle buttonStyle() {
   return style().WithShowLabel(false).WithDrawFrame(false).WithColor(kFG,plot.WithOpacity(1.f));
 }
 
+class ShimmerTypeMenu final : public IVMenuButtonControl {
+public:
+  explicit ShimmerTypeMenu(IRECT bounds)
+    : IVMenuButtonControl(bounds,ShiftMode,"",buttonStyle()
+        .WithColor(kFG,COLOR_TRANSPARENT).WithColor(kPR,COLOR_TRANSPARENT)
+        .WithColor(kHL,COLOR_TRANSPARENT)) {}
+
+  void Draw(IGraphics& g) override {
+    triangleMarker(g,slateInk,mRECT.R-17.f,mRECT.MH(),{0,1});
+  }
+};
+
 class ChoirSlider final : public IVSliderControl {
 public:
   ChoirSlider(IRECT bounds, Param param)
@@ -1314,7 +1327,7 @@ void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
       {Diffusion,"Diffusion"},{ReverbTone,"Tone"},{LowCut,"Low Cut"},{Modulation,"Modulate"}});
   add(new IVToggleControl({405,370,543,400},Freeze,"",buttonStyle(),"Freeze","FROZEN"));
   row(580,890,505,{{Shimmer,"Amount"},{ShiftFeedback,"Feedback"},{ShiftPitch,"Pitch trim"},{Damping,"Damping"}});
-  add(new IVMenuButtonControl({721,370,880,400},ShiftMode,"",buttonStyle()));
+  add(new ShimmerTypeMenu({721,370,880,400}));
   page=2;
   slider({208,438,808,473},Vowel);
   row(60,403,493,{{Amount,"Amount"},{Rate,"Free rate"},{Individuality,"Individuality"}});
