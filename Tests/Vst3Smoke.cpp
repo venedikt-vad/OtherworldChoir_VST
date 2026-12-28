@@ -347,7 +347,7 @@ int wmain(int argc, wchar_t** argv) {
       pump();
       capture(child,bounds,L"choir.png");
     }
-    click(210,90);
+    click(159,40);
     if (screens) capture(child,bounds,L"effects.png");
     const auto checkMix = [&](otherworld::Param param, int x, int y, const char* message) {
       const auto oldMix = ctrl->getParamNormalized(param);
@@ -361,7 +361,7 @@ int wmain(int argc, wchar_t** argv) {
     click(474,385);
     check(ctrl->getParamNormalized(otherworld::Freeze)>.9,"Effects page did not enable freeze");
     click(474,385);
-    click(339,90);
+    click(251,40);
     if (screens) capture(child,bounds,L"motion.png");
     const auto oldAmount = ctrl->getParamNormalized(otherworld::Amount);
     SendMessageW(child, WM_MOUSEMOVE, 0, point(117,538));
@@ -371,7 +371,7 @@ int wmain(int argc, wchar_t** argv) {
     pump();
     std::printf("Motion drag: %.3f -> %.3f\n",oldAmount,ctrl->getParamNormalized(otherworld::Amount));
     check(std::abs(ctrl->getParamNormalized(otherworld::Amount)-oldAmount)>.001,"Motion amount did not respond");
-    click(87,90);
+    click(67,40);
     ViewRect smaller(0,0,bounds.right*3/4,bounds.bottom);
     check(view->canResize()==kResultOk && view->checkSizeConstraint(&smaller)==kResultOk &&
           smaller.getHeight()<bounds.bottom &&
@@ -380,7 +380,7 @@ int wmain(int argc, wchar_t** argv) {
     check(view->onSize(&smaller)==kResultOk && GetClientRect(child,&bounds) &&
           std::abs(bounds.right-smaller.getWidth())<=1 && std::abs(bounds.bottom-smaller.getHeight())<=1,
           "Editor window did not resize to fit the host request");
-    click(210,90);
+    click(159,40);
     click(474,385);
     check(ctrl->getParamNormalized(otherworld::Freeze)>.9,"Controls were not clickable after proportional resize");
     ViewRect reported;

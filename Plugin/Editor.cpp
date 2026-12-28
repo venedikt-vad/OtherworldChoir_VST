@@ -26,6 +26,7 @@ const IColor accent{255,181,189,198}, accentWash{255,226,231,237};
 const IColor slateLine{255,105,117,130}, slateInk{255,67,78,89};
 const IColor traces[]{ink,slateLine,muted};
 constexpr const char* pages[]{"CHOIR","EFFECTS","MOTION"};
+const IRECT tabBounds[]{{24,21,110,59},{116,21,202,59},{208,21,294,59}};
 const IRECT vowelPanel{24,122,328,348}, singersPanel{344,122,896,348};
 const IRECT envelopePanel{24,364,328,609}, layersPanel{344,364,896,609};
 const IRECT chorusPanel{24,122,558,348}, characterPanel{574,122,896,348};
@@ -39,7 +40,8 @@ constexpr float tau = 6.2831853f;
 const IColor conceptSlate{255,0x5B,0x67,0x72};
 const IColor progressEdge{255,0x90,0xA0,0xB3};
 constexpr float progressStroke=.85f;
-const IRECT credit{24,46,55,56};
+constexpr float logoCenter=PLUG_WIDTH*.5f, logoTop=12.f;
+const IRECT logoBounds{logoCenter-118,logoTop,logoCenter+118,logoTop+63};
 struct Point { float x, y; };
 
 void diamondMarker(IGraphics& g, IColor color, float x, float y, float tip,
@@ -63,25 +65,27 @@ void text(IGraphics& g, const char* value, IRECT box, float size, IColor color,
   g.DrawText(IText(size<15 ? size+4 : size+2,color,font,align),value,box);
 }
 
-void drawLogo(IGraphics& g) {
+void drawLogo(IGraphics& g,bool hovered) {
   // Three silhouettes from Docs/SVG/Logo.svg, scaled to the header lockup.
   constexpr char title[]="OTHERWORLD CHOIR";
-  const IText face(20,ink,corbel,EAlign::Near);
-  const IRECT wordmark{24,53,260,73};
+  const IText face(20,bg,corbel,EAlign::Center);
+  const IRECT wordmark{logoBounds.L,logoTop+43,logoBounds.R,logoBounds.B};
   auto measured=wordmark;
-  const float center=wordmark.L+g.MeasureText(face,title,measured)*.5f;
+  const float wordmarkLeft=logoCenter-g.MeasureText(face,title,measured)*.5f;
   const auto shape=[&](std::initializer_list<Point> points) {
-    const auto x=[&](float v) { return center+(v-165.43f)*.8f; };
-    const auto y=[](float v) { return 6.f+(v-16.2f)*.8f; };
+    const auto x=[](float v) { return logoCenter+(v-165.43f)*.8f; };
+    const auto y=[](float v) { return logoTop+(v-16.2f)*.8f; };
     auto i=points.begin();
     g.PathMoveTo(x(i->x),y(i->y));
     for (++i;i!=points.end();++i) g.PathLineTo(x(i->x),y(i->y));
     g.PathClose();
-    g.PathFill(ink);
+    g.PathFill(bg);
   };
   shape({{155.21f,67.6f},{175.65f,67.6f},{175.65f,26.41f},{165.43f,16.2f},{155.21f,26.42f}});
   shape({{178.18f,28.95f},{178.18f,67.6f},{191.13f,67.6f},{191.13f,41.9f}});
   shape({{152.67f,28.96f},{139.73f,41.9f},{139.73f,67.6f},{152.67f,67.6f}});
+  g.DrawText(IText(8,hovered ? slateInk : conceptSlate,corbel,EAlign::Near),"VVAD",
+             {wordmarkLeft,wordmark.T-8,wordmarkLeft+30,wordmark.T+2});
   g.DrawText(face,title,wordmark);
 }
 
@@ -356,7 +360,10 @@ public:
     cursor=d.cursor.load(); last=plugin(this).readParams();
     nextFrame=Clock::now()+std::chrono::milliseconds(30);
     drawBackdrop(g);
-    drawLogo(g);
+    for (int i=0;i<2;++i) {
+      const float x=(tabBounds[i].R+tabBounds[i+1].L)*.5f;
+      g.DrawLine(rim,x,28,x,52);
+    }
     for (float x : {(previousPreset.R+presetName.L)*.5f,(presetName.R+nextPreset.L)*.5f})
       g.DrawLine(rim,x,28,x,52);
     if (last[Freeze]>.5f) text(g,"ROOM FROZEN",{630,78,895,107},11,slateInk,EAlign::Far);
@@ -514,10 +521,10 @@ class CreatorInfo final : public IControl {
   }
 public:
   CreatorInfo(IRECT bounds) : IControl(bounds) {}
-  bool IsHit(float x,float y) const override { return motion.visible() || credit.Contains(x,y); }
+  bool IsHit(float x,float y) const override { return motion.visible() || logoBounds.Contains(x,y); }
   bool IsDirty() override { return motion.advance() || IControl::IsDirty(); }
   void Draw(IGraphics& g) override {
-    g.DrawText(IText(10,GetMouseIsOver() && !motion.visible() ? slateInk : conceptSlate,corbel,EAlign::Near),"VVAD",credit);
+    drawLogo(g,GetMouseIsOver() && !motion.visible());
     motion.draw(g,*this,card,{90,46,60,77},[&] { drawCard(g); });
   }
   void OnMouseDown(float x,float y,const IMouseMod& mod) override {
@@ -1081,14 +1088,16 @@ class Navigation final : public IControl {
 public:
   Navigation(IRECT r,State s,PresetBrowser& b,int a) : IControl(r),state(s),browser(b),action(a) {}
   void Draw(IGraphics& g) override {
-    if (action<3) g.FillRoundRect(action==state->page ? accent : GetMouseIsOver() ? accentWash : paper,mRECT,5);
     if (action!=4) {
-      if (action<3) text(g,pages[action],mRECT,12,ink,EAlign::Center,bold);
-      else triangleMarker(g,GetMouseIsOver() ? ink : slateInk,mRECT.MW(),mRECT.MH(),{action==3 ? -1.f : 1.f,0});
+      if (action<3) {
+        const bool active=action==state->page;
+        text(g,pages[action],mRECT,12,active || GetMouseIsOver() ? ink : slateInk,EAlign::Center,
+             active ? bold : DEFAULT_FONT);
+      } else triangleMarker(g,GetMouseIsOver() ? ink : slateInk,mRECT.MW(),mRECT.MH(),{action==3 ? -1.f : 1.f,0});
       return;
     }
     auto name=browser.currentName();
-    const IRECT nameBox{mRECT.L+12,mRECT.T,mRECT.R-34,mRECT.B};
+    const IRECT nameBox=mRECT.GetHPadded(-12.f);
     const IText face(18,ink,bold,EAlign::Center);
     auto measured=nameBox;
     if (g.MeasureText(face,name.c_str(),measured)>nameBox.W()) {
@@ -1107,7 +1116,6 @@ public:
     g.PathClipRegion(nameBox);
     g.DrawText(face,name.c_str(),nameBox);
     g.PathClipRegion();
-    triangleMarker(g,GetMouseIsOver() ? ink : slateInk,mRECT.R-17,mRECT.MH(),{0,1});
   }
   void OnMouseDown(float,float,const IMouseMod& mod) override {
     if (!mod.L) return;
@@ -1274,7 +1282,7 @@ void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
   auto state=std::make_shared<EditorState>();
   g.AttachControl(new PanelArt(g.GetBounds(),state));
   auto browser=std::make_unique<PresetBrowser>(g.GetBounds(),state);
-  for (int i=0;i<3;++i) g.AttachControl(new Navigation({24+i*133.f,76,149+i*133.f,108},state,*browser,i));
+  for (int i=0;i<3;++i) g.AttachControl(new Navigation(tabBounds[i],state,*browser,i));
   g.AttachControl(new Navigation(previousPreset,state,*browser,3));
   g.AttachControl(new Navigation(presetName,state,*browser,4));
   g.AttachControl(new Navigation(nextPreset,state,*browser,5));
