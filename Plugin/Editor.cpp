@@ -31,6 +31,7 @@ const IRECT envelopePanel{24,364,328,609}, layersPanel{344,364,896,609};
 const IRECT chorusPanel{24,122,558,348}, characterPanel{574,122,896,348};
 const IRECT roomPanel{24,364,896,609}, motionPanel{24,122,896,609};
 const IRECT outputPanel{24,623,896,694};
+const IRECT previousPreset{622,21,662,59}, presetName{668,21,850,59}, nextPreset{856,21,896,59};
 constexpr char bold[] = "ChoirTitle";
 constexpr char corbel[] = "ConceptCorbel";
 constexpr char valueFont[] = "ConceptValue";
@@ -136,24 +137,6 @@ void trace(IGraphics& g, IColor color, float start, float end, F y, float base=0
   }
 }
 
-void envelope(IGraphics& g, const Params& p) {
-  grid(g,{38,406,314,497});
-  const float scale = 158.f/(p[Attack]+p[Decay]+p[Release]);
-  const float x[]{48,64+p[Attack]*scale,80+(p[Attack]+p[Decay])*scale,288-p[Release]*scale,304};
-  const float s = p[Sustain]*.01f, level[]{0,1,s,s,0};
-  const char* names[]{"A","D","S","R"};
-  auto y = [](float value) { return 475.f-58.f*Choir::envelopeGain(value); };
-  for (int i=0;i<4;++i) {
-    const float a = std::round(x[i]), b = std::round(x[i+1]);
-    g.DrawLine(rim,a,414,a,476);
-    trace(g,ink,a,b,[&](float t) { return y(std::lerp(level[i],level[i+1],t)); },475);
-    text(g,names[i],{a,477,b,495},10,muted,EAlign::Center);
-  }
-  for (int i=1;i<4;++i) {
-    diamondMarker(g,conceptSlate,x[i],y(level[i]),4.5f);
-  }
-}
-
 void choirPage(IGraphics& g, const Params& p, const Display& d) {
   sectionTitle(g,vowelPanel,"VOWEL MORPH");
   sectionTitle(g,singersPanel,"SINGERS");
@@ -185,7 +168,6 @@ void choirPage(IGraphics& g, const Params& p, const Display& d) {
     diamondMarker(g,c,x,y,2*r); c.A = live ? 245 : 165;
     diamondMarker(g,c,x,y,r*1.2f);
   }
-  envelope(g,p);
   const char* layers[]{"+12    Heaven","    0    Main"," -12    Bass"," -24    Abyss"};
   for (int i=0;i<4;++i) {
     const float y = 430+i*46.f;
@@ -362,12 +344,106 @@ public:
     nextFrame=Clock::now()+std::chrono::milliseconds(30);
     drawBackdrop(g);
     drawLogo(g);
-    for (float x : {483.f,853.f}) g.DrawLine(rim,x,28,x,52);
+    for (float x : {(previousPreset.R+presetName.L)*.5f,(presetName.R+nextPreset.L)*.5f})
+      g.DrawLine(rim,x,28,x,52);
     if (last[Freeze]>.5f) text(g,"ROOM FROZEN",{630,78,895,107},11,slateInk,EAlign::Far);
     if (state->page==0) choirPage(g,last,d);
     if (state->page==1) effectsPage(g,last,d);
     if (state->page==2) motionPage(g,last,d);
     footer(g,d);
+  }
+};
+
+class EnvelopeGraph final : public IControl {
+  static constexpr float timeWidth=158.f, attackX=64.f, decayX=80.f, releaseX=288.f;
+  static constexpr float baseY=475.f, gainHeight=58.f;
+  enum ValueIndex { AttackValue, DecayValue, SustainValue, ReleaseValue };
+  const OtherworldChoir* synth=nullptr;
+  int grabbed=0, hovered=0;
+  Point grabOffset{};
+
+  static float yForLevel(float level) { return baseY-gainHeight*Choir::envelopeGain(level); }
+  static std::array<Point,5> points(const Params& p) {
+    const float scale=timeWidth/(p[Attack]+p[Decay]+p[Release]);
+    const float sustainY=yForLevel(p[Sustain]*.01f);
+    return {{{48,baseY},{attackX+p[Attack]*scale,yForLevel(1)},
+             {decayX+(p[Attack]+p[Decay])*scale,sustainY},
+             {releaseX-p[Release]*scale,sustainY},{304,baseY}}};
+  }
+  int hitHandle(float x,float y) const {
+    if (!synth || !mRECT.Contains(x,y)) return 0;
+    const auto shape=points(synth->readParams());
+    for (int i=1;i<=3;++i)
+      if (std::abs(x-shape[i].x)<=8.f && std::abs(y-shape[i].y)<=8.f) return i;
+    return 0;
+  }
+  void set(int index,double value) {
+    const auto* p=GetParam(index);
+    SetValueFromUserInput(p->ToNormalized(value),index);
+  }
+  // Invert the graph's time ratio: fraction = time / (time + other times).
+  static double timeAt(double fraction,double other) {
+    fraction=std::clamp(fraction,0.,.9999);
+    return other*fraction/(1.-fraction);
+  }
+public:
+  EnvelopeGraph() : IControl({38,406,314,497},{Attack,Decay,Sustain,Release}) {}
+  void OnAttached() override { synth=&plugin(this); }
+  bool IsHit(float x,float y) const override { return hitHandle(x,y)!=0; }
+  int GetValIdxForPos(float x,float y) const override {
+    switch (hitHandle(x,y)) {
+      case 1: return AttackValue;
+      case 2: return DecayValue;
+      case 3: return ReleaseValue;
+      default: return iplug::kNoValIdx;
+    }
+  }
+  void Draw(IGraphics& g) override {
+    const auto p=plugin(this).readParams();
+    const auto shape=points(p);
+    const float sustain=p[Sustain]*.01f, levels[]{0,1,sustain,sustain,0};
+    constexpr const char* names[]{"A","D","S","R"};
+    grid(g,mRECT);
+    for (int i=0;i<4;++i) {
+      const float a=std::round(shape[i].x), b=std::round(shape[i+1].x);
+      g.DrawLine(rim,a,414,a,476);
+      trace(g,ink,a,b,[&](float t) { return yForLevel(std::lerp(levels[i],levels[i+1],t)); },baseY);
+      text(g,names[i],{a,477,b,495},10,muted,EAlign::Center);
+    }
+    for (int i=1;i<=3;++i) {
+      const bool active=i==grabbed || i==hovered;
+      diamondMarker(g,active ? slateInk : conceptSlate,shape[i].x,shape[i].y,active ? 5.5f : 4.5f);
+    }
+  }
+  void OnMouseOver(float x,float y,const IMouseMod&) override { hovered=hitHandle(x,y); SetDirty(false); }
+  void OnMouseOut() override { hovered=0; SetDirty(false); }
+  void OnMouseDown(float x,float y,const IMouseMod& mod) override {
+    if (!mod.L || !(grabbed=hitHandle(x,y))) return;
+    const auto pt=points(plugin(this).readParams())[grabbed];
+    grabOffset={x-pt.x,y-pt.y};
+    SetDirty(false);
+  }
+  void OnMouseDblClick(float x,float y,const IMouseMod& mod) override { OnMouseDown(x,y,mod); }
+  void OnMouseDrag(float x,float y,float dx,float dy,const IMouseMod&) override {
+    if (!grabbed) return;
+    const auto p=plugin(this).readParams();
+    x-=grabOffset.x;
+    y-=grabOffset.y;
+    if (dx!=0.f) {
+      if (grabbed==1) set(AttackValue,timeAt((x-attackX)/timeWidth,p[Decay]+p[Release]));
+      if (grabbed==2) set(DecayValue,timeAt((x-decayX)/timeWidth,p[Release])-p[Attack]);
+      if (grabbed==3) set(ReleaseValue,timeAt((releaseX-x)/timeWidth,p[Attack]+p[Decay]));
+    }
+    if (grabbed>=2 && dy!=0.f) {
+      const double gain=std::clamp((baseY-y)/gainHeight,0.f,1.f);
+      // Invert Choir::envelopeGain to make the diamond follow the pointer.
+      set(SustainValue,100.*(std::sqrt(.36*.36+4.*.64*gain)-.36)/(2.*.64));
+    }
+  }
+  void OnMouseUp(float x,float y,const IMouseMod&) override {
+    grabbed=0;
+    hovered=hitHandle(x,y);
+    SetDirty(false);
   }
 };
 
@@ -998,10 +1074,25 @@ public:
       else triangleMarker(g,GetMouseIsOver() ? ink : slateInk,mRECT.MW(),mRECT.MH(),{action==3 ? -1.f : 1.f,0});
       return;
     }
-    const auto name=browser.currentName();
+    auto name=browser.currentName();
     const IRECT nameBox{mRECT.L+12,mRECT.T,mRECT.R-34,mRECT.B};
+    const IText face(18,ink,bold,EAlign::Center);
+    auto measured=nameBox;
+    if (g.MeasureText(face,name.c_str(),measured)>nameBox.W()) {
+      const bool edited=name.ends_with(" *");
+      if (edited) name.resize(name.size()-2);
+      const char* suffix=edited ? "\xE2\x80\xA6 *" : "\xE2\x80\xA6";
+      do {
+        // Drop one UTF-8 code point at a time.
+        auto end=name.size()-1;
+        while (end>0 && (static_cast<unsigned char>(name[end])&0xC0)==0x80) --end;
+        name.resize(end);
+        measured=nameBox;
+      } while (!name.empty() && g.MeasureText(face,(name+suffix).c_str(),measured)>nameBox.W());
+      name+=suffix;
+    }
     g.PathClipRegion(nameBox);
-    text(g,name.c_str(),nameBox,14,ink,EAlign::Center,bold);
+    g.DrawText(face,name.c_str(),nameBox);
     g.PathClipRegion();
     triangleMarker(g,GetMouseIsOver() ? ink : slateInk,mRECT.R-17,mRECT.MH(),{0,1});
   }
@@ -1171,9 +1262,9 @@ void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
   g.AttachControl(new PanelArt(g.GetBounds(),state));
   auto browser=std::make_unique<PresetBrowser>(g.GetBounds(),state);
   for (int i=0;i<3;++i) g.AttachControl(new Navigation({24+i*133.f,76,149+i*133.f,108},state,*browser,i));
-  g.AttachControl(new Navigation({440,21,480,59},state,*browser,3));
-  g.AttachControl(new Navigation({486,21,850,59},state,*browser,4));
-  g.AttachControl(new Navigation({856,21,896,59},state,*browser,5));
+  g.AttachControl(new Navigation(previousPreset,state,*browser,3));
+  g.AttachControl(new Navigation(presetName,state,*browser,4));
+  g.AttachControl(new Navigation(nextPreset,state,*browser,5));
   g.AttachControl(new ChoirKnob({812,626,885,692},Level,"Output"));
   int page=0;
   const auto add=[&](IControl* c) { g.AttachControl(c,-1,pages[page]); c->Hide(page!=0); };
@@ -1186,6 +1277,7 @@ void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
       start+=width;
     }
   };
+  add(new EnvelopeGraph());
   slider({56,270,296,303},Vowel);
   for (int i=0;i<4;++i) slider({464,416+i*46.f,812,444+i*46.f},Param(Heaven-i));
   row(352,888,246,{{Singers,"Singers"},{Ensemble,"Ensemble"},{Humanize,"Humanize"},{Drift,"Drift"},

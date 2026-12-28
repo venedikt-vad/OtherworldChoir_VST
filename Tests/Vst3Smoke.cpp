@@ -237,6 +237,20 @@ int wmain(int argc, wchar_t** argv) {
       SendMessageW(child, WM_LBUTTONUP, 0, point(x,y));
       pump();
     };
+    const auto checkEnvelopeDrag = [&](otherworld::Param param,int x,int y,int dx,int dy,bool increases) {
+      const auto before=ctrl->getParamNormalized(param);
+      SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,point(x,y));
+      SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,point(x+dx,y+dy));
+      SendMessageW(child,WM_LBUTTONUP,0,point(x+dx,y+dy));
+      const auto after=ctrl->getParamNormalized(param);
+      check((increases ? after-before : before-after)>.01,"Envelope graph drag did not edit the expected parameter");
+      ctrl->setParamNormalized(param,before);
+      pump();
+    };
+    checkEnvelopeDrag(otherworld::Attack,86,417,20,0,true);
+    checkEnvelopeDrag(otherworld::Decay,146,433,16,0,true);
+    checkEnvelopeDrag(otherworld::Sustain,146,433,0,16,false);
+    checkEnvelopeDrag(otherworld::Release,196,433,-16,0,true);
     const double before = ctrl->getParamNormalized(otherworld::Attack);
     // A grab through the numeric readout must start from the current value,
     // even when the last pointer event was on a different control.
@@ -255,7 +269,7 @@ int wmain(int argc, wchar_t** argv) {
     SendMessageW(child, WM_LBUTTONUP, 0, point(67,520));
     pump();
     check(std::abs(ctrl->getParamNormalized(otherworld::Attack) - before) > .001, "Envelope knob did not respond");
-    click(650,40); // Open the browser from the preset name.
+    click(750,40); // Open the browser from the preset name.
     pump(); // Let the popup settle before interacting with it.
     const auto wheel = [&](int delta) {
       POINT cursor{430*bounds.right/920,183*bounds.bottom/706};
@@ -276,9 +290,9 @@ int wmain(int argc, wchar_t** argv) {
     pump(); // Let the closing animation release the modal hitbox.
     check(std::abs(ctrl->getParamNormalized(otherworld::Bass)-.42)<.01,
           "Double click in the open browser did not load Fallen Angels");
-    click(460,40); // The previous-preset arrow must be reachable after closing.
+    click(642,40); // The previous-preset arrow must be reachable after closing.
     check(ctrl->getParamNormalized(otherworld::Bass)>.71, "Double click did not close the preset browser");
-    click(650,40);
+    click(750,40);
     pump();
     click(430,241); // Load Fallen Angels, then save it to the user library.
     const auto library=profile/L"OtherworldChoir"/L"PresetLibrary.txt";
