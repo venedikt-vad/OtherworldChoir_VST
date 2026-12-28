@@ -29,7 +29,7 @@ constexpr const char* pages[]{"CHOIR","EFFECTS","MOTION"};
 const IRECT vowelPanel{24,122,328,348}, singersPanel{344,122,896,348};
 const IRECT envelopePanel{24,364,328,609}, layersPanel{344,364,896,609};
 const IRECT chorusPanel{24,122,558,348}, characterPanel{574,122,896,348};
-const IRECT roomPanel{24,364,896,609}, motionPanel{24,122,896,609};
+const IRECT motionPanel{24,122,896,609};
 const IRECT outputPanel{24,623,896,694};
 const IRECT previousPreset{622,21,662,59}, presetName{668,21,850,59}, nextPreset{856,21,896,59};
 constexpr char bold[] = "ChoirTitle";
@@ -105,8 +105,24 @@ void backdrop(IGraphics& g, IRECT bounds) {
   edgeDiamond(bounds.B,-1.f);
 }
 
-void sectionSurface(IGraphics& g, IRECT r) {
-  g.FillRoundRect(paper.WithOpacity(.15f),r,10.f);
+void sectionDivider(IGraphics& g, Point start, Point end) {
+  const Point originalStart=start;
+  start={std::lerp(originalStart.x,end.x,.25f),std::lerp(originalStart.y,end.y,.25f)};
+  end={std::lerp(originalStart.x,end.x,.75f),std::lerp(originalStart.y,end.y,.75f)};
+  const float length=std::hypot(end.x-start.x,end.y-start.y);
+  const Point along{(end.x-start.x)/length,(end.y-start.y)/length};
+  const Point across{-along.y*.35f,along.x*.35f};
+  const float taper=std::min(36.f,length*.25f);
+  const Point a{start.x+along.x*taper,start.y+along.y*taper};
+  const Point b{end.x-along.x*taper,end.y-along.y*taper};
+  g.PathMoveTo(start.x,start.y);
+  g.PathLineTo(a.x+across.x,a.y+across.y);
+  g.PathLineTo(b.x+across.x,b.y+across.y);
+  g.PathLineTo(end.x,end.y);
+  g.PathLineTo(b.x-across.x,b.y-across.y);
+  g.PathLineTo(a.x-across.x,a.y-across.y);
+  g.PathClose();
+  g.PathFill(rim);
 }
 
 void sectionTitle(IGraphics& g, IRECT r, const char* name) {
@@ -319,14 +335,11 @@ class PanelArt final : public IControl {
     if (!g.CheckLayer(layer)) {
       g.StartLayer(this,mRECT);
       backdrop(g,mRECT);
-      if (state->page==0) {
-        for (const auto& r : {vowelPanel,singersPanel,envelopePanel,layersPanel}) sectionSurface(g,r);
-      } else if (state->page==1) {
-        for (const auto& r : {chorusPanel,characterPanel,roomPanel}) sectionSurface(g,r);
-      } else {
-        sectionSurface(g,motionPanel);
+      if (state->page<2) {
+        const float column=state->page==0 ? (vowelPanel.R+singersPanel.L)*.5f : (chorusPanel.R+characterPanel.L)*.5f;
+        sectionDivider(g,{column,122},{column,348});
+        sectionDivider(g,{column,364},{column,609});
       }
-      sectionSurface(g,outputPanel);
       layer=g.EndLayer();
     }
     g.DrawLayer(layer);
