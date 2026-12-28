@@ -35,6 +35,8 @@ CMake remembers the dependency path. Ordinary fresh CMake builds remain VST3-onl
 
 Click the preset name at the top to open the **Preset Browser**. Choose a category on the left and click a preset on the right to load it. Double-click to load it and close the browser. The header arrows step through the library. Start with **Dark Monastery** for a lower register, **Fallen Angels** for descending shimmer or **Cosmic Prayer** for slowly evolving vowels.
 
+Click the half-filled diamond at the bottom left, just before **Output**, to switch between light and dark mode. The plug-in remembers your choice across sessions.
+
 - **Save Current** captures the current settings. **Import** copies an existing `.owc` file into your library; **Export** writes a copy of the selected preset. Save and import use the selected user category, or **User** if you're browsing All Presets, Favorites, or Factory.
 - Click **+** at the bottom of the category list to add a category. Drag preset rows to reorder them. Right-click a user preset for **Rename**, **Change Category**, and **Delete**.
 - Click the diamond beside a preset to toggle it in **Favorites**. A filled diamond marks a favorite. The plugin remembers presets, categories, ordering, and favorites across sessions in your local Windows user profile. Save your DAW project to recall unsaved edits to a sound.
@@ -98,4 +100,4 @@ The tests cover vowel spectra, all factory patches, octave layers, envelope and 
 & build-release/Plugin/Release/OtherworldVst3Smoke.exe build-release/out/OtherworldChoir.vst3/Contents/x86_64-win/OtherworldChoir.vst3 --editor
 ```
 
-Use `--screens` instead of `--editor` to write `choir.png`, `effects.png` and `motion.png` in the working directory. For DSP-only builds without the framework or SDK, configure a separate build directory with `-DOTHERWORLD_BUILD_PLUGIN=OFF`.
+Use `--screens` instead of `--editor` to write `choir.png`, `effects.png`, `motion.png` and `dark-mode.png` in the working directory. For DSP-only builds without the framework or SDK, configure a separate build directory with `-DOTHERWORLD_BUILD_PLUGIN=OFF`.

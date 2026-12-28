@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string_view>
 
 namespace {
@@ -18,14 +19,57 @@ using namespace iplug::igraphics;
 using namespace otherworld;
 using Display = OtherworldChoir::Display;
 namespace fs = std::filesystem;
-const IColor bg{255,0xF2,0xF7,0xFF}, diamond{255,0x88,0x99,0xAD};
-const IColor paper{255,255,255,255}, plot{156,237,243,251};
-const IColor popupPaper{255,0xF7,0xFA,0xFF};
-const IColor gridLine{255,224,230,238}, rim{255,174,185,198};
-const IColor ink{255,0,0,0}, muted{255,67,78,92};
-const IColor accent{255,181,189,198}, accentWash{255,226,231,237};
-const IColor slateLine{255,105,117,130}, slateInk{255,67,78,89};
-const IColor traces[]{ink,slateLine,muted};
+struct Palette {
+  IColor bg, diamond, paper, plot, popupPaper, gridLine, rim;
+  IColor ink, muted, accent, accentWash, slateLine, slateInk;
+  IColor conceptSlate, progressEdge, knobInner, knobMid, knobOuter;
+  IColor scrim;
+};
+IColor rgb(unsigned hex) { return {255,int(hex>>16),int((hex>>8)&255),int(hex&255)}; }
+const Palette light{
+  rgb(0xF2F7FF),rgb(0x8899AD),rgb(0xFFFFFF),{156,237,243,251},rgb(0xF7FAFF),rgb(0xE0E6EE),rgb(0xAEB9C6),
+  rgb(0x000000),rgb(0x434E5C),rgb(0xB5BDC6),rgb(0xE2E7ED),rgb(0x697582),rgb(0x434E59),
+  rgb(0x5B6772),rgb(0x90A0B3),rgb(0xF0F5FD),rgb(0xDDE4EF),rgb(0xB6C2D0),rgb(0x2E3C4D)
+};
+const Palette dark{
+  rgb(0x1C1D1F),rgb(0x353638),rgb(0x292A2C),{210,37,38,40},rgb(0x262729),rgb(0x393A3C),rgb(0x57595C),
+  rgb(0xF3F3F2),rgb(0xBBBBBD),rgb(0x4A4B4E),rgb(0x333436),rgb(0xA0A1A4),rgb(0xD9DADC),
+  rgb(0xC6C7C9),rgb(0x747679),rgb(0x232426),rgb(0x303133),rgb(0x454649),rgb(0x080809)
+};
+
+fs::path userDataFolder() {
+  const wchar_t* dir=_wgetenv(L"LOCALAPPDATA");
+  if (!dir || !*dir) dir=_wgetenv(L"APPDATA");
+  return dir && *dir ? fs::path(dir)/"OtherworldChoir" : fs::path{};
+}
+
+struct EditorState {
+  int page=0, active=0;
+  Params saved=defaults();
+  bool darkMode=false;
+  std::vector<IVectorBase*> themedButtons;
+
+  EditorState() {
+    const auto folder=userDataFolder();
+    if (!folder.empty()) {
+      std::ifstream input(folder/"Theme.txt");
+      std::string mode;
+      darkMode=std::getline(input,mode) && mode=="dark";
+    }
+  }
+  const Palette& colors() const { return darkMode ? dark : light; }
+  void saveTheme() const {
+    const auto folder=userDataFolder();
+    if (folder.empty()) return;
+    std::error_code ec;
+    fs::create_directories(folder,ec);
+    if (!ec) {
+      std::ofstream output(folder/"Theme.txt");
+      output << (darkMode ? "dark\n" : "light\n");
+    }
+  }
+};
+using State = std::shared_ptr<EditorState>;
 constexpr const char* pages[]{"CHOIR","EFFECTS","MOTION"};
 const IRECT tabBounds[]{{24,21,110,59},{116,21,202,59},{208,21,294,59}};
 const IRECT vowelPanel{24,122,328,348}, singersPanel{344,122,896,348};
@@ -33,13 +77,12 @@ const IRECT envelopePanel{24,364,328,609}, layersPanel{344,364,896,609};
 const IRECT chorusPanel{24,122,558,348}, characterPanel{574,122,896,348};
 const IRECT motionPanel{24,122,896,609};
 const IRECT outputPanel{24,623,896,694};
+const IRECT themeBounds{24,639,62,677};
 const IRECT previousPreset{622,21,662,59}, presetName{668,21,850,59}, nextPreset{856,21,896,59};
 constexpr char bold[] = "ChoirTitle";
 constexpr char corbel[] = "ConceptCorbel";
 constexpr char valueFont[] = "ConceptValue";
 constexpr float tau = 6.2831853f;
-const IColor conceptSlate{255,0x5B,0x67,0x72};
-const IColor progressEdge{255,0x90,0xA0,0xB3};
 constexpr float progressStroke=.85f;
 constexpr float logoCenter=PLUG_WIDTH*.5f, logoTop=12.f;
 const IRECT logoBounds{logoCenter-118,logoTop,logoCenter+118,logoTop+63};
@@ -66,10 +109,10 @@ void text(IGraphics& g, const char* value, IRECT box, float size, IColor color,
   g.DrawText(IText(size<15 ? size+4 : size+2,color,font,align),value,box);
 }
 
-void drawLogo(IGraphics& g,bool hovered) {
+void drawLogo(IGraphics& g,const Palette& c,bool hovered) {
   // Three silhouettes from Docs/SVG/Logo.svg, scaled to the header lockup.
   constexpr char title[]="OTHERWORLD CHOIR";
-  const IText face(20,bg,corbel,EAlign::Center);
+  const IText face(20,light.bg,corbel,EAlign::Center);
   const IRECT wordmark{logoBounds.L,logoTop+43,logoBounds.R,logoBounds.B};
   auto measured=wordmark;
   const float wordmarkLeft=logoCenter-g.MeasureText(face,title,measured)*.5f;
@@ -80,18 +123,18 @@ void drawLogo(IGraphics& g,bool hovered) {
     g.PathMoveTo(x(i->x),y(i->y));
     for (++i;i!=points.end();++i) g.PathLineTo(x(i->x),y(i->y));
     g.PathClose();
-    g.PathFill(bg);
+    g.PathFill(light.bg);
   };
   shape({{155.21f,67.6f},{175.65f,67.6f},{175.65f,26.41f},{165.43f,16.2f},{155.21f,26.42f}});
   shape({{178.18f,28.95f},{178.18f,67.6f},{191.13f,67.6f},{191.13f,41.9f}});
   shape({{152.67f,28.96f},{139.73f,41.9f},{139.73f,67.6f},{152.67f,67.6f}});
-  g.DrawText(IText(8,hovered ? slateInk : conceptSlate,corbel,EAlign::Near),"VVAD",
+  g.DrawText(IText(8,hovered ? c.slateInk : c.conceptSlate,corbel,EAlign::Near),"VVAD",
              {wordmarkLeft,wordmark.T-8,wordmarkLeft+30,wordmark.T+2});
   g.DrawText(face,title,wordmark);
 }
 
-void backdrop(IGraphics& g, IRECT bounds) {
-  g.FillRect(bg,bounds);
+void backdrop(IGraphics& g, const Palette& c, IRECT bounds) {
+  g.FillRect(c.bg,bounds);
   const float x=bounds.MW(), w=bounds.W()*.48f, h=bounds.H()*.5f;
   // Each visible half-diamond is split into two linear gradients, normal to its sloped edges.
   const float sum=w*w+h*h, dx=w*h*h/sum, dy=h*w*w/sum;
@@ -103,14 +146,14 @@ void backdrop(IGraphics& g, IRECT bounds) {
       g.PathLineTo(x-side,y+direction*h);
       g.PathClose();
       g.PathFill(IPattern::CreateLinearGradient(x,y,x+side*dx,y+direction*dy,
-        {{diamond,0.f},{bg,1.f}}));
+        {{c.diamond,0.f},{c.bg,1.f}}));
     }
   };
   edgeDiamond(bounds.T,1.f);
   edgeDiamond(bounds.B,-1.f);
 }
 
-void sectionDivider(IGraphics& g, Point start, Point end) {
+void sectionDivider(IGraphics& g, const Palette& c, Point start, Point end) {
   const Point originalStart=start;
   start={std::lerp(originalStart.x,end.x,.25f),std::lerp(originalStart.y,end.y,.25f)};
   end={std::lerp(originalStart.x,end.x,.75f),std::lerp(originalStart.y,end.y,.75f)};
@@ -127,82 +170,79 @@ void sectionDivider(IGraphics& g, Point start, Point end) {
   g.PathLineTo(b.x-across.x,b.y-across.y);
   g.PathLineTo(a.x-across.x,a.y-across.y);
   g.PathClose();
-  g.PathFill(rim);
+  g.PathFill(c.rim);
 }
 
-void sectionTitle(IGraphics& g, IRECT r, const char* name) {
-  text(g,name,{r.L+16,r.T+5,r.R-10,r.T+37},13,ink,EAlign::Near,bold);
+void sectionTitle(IGraphics& g, const Palette& c, IRECT r, const char* name) {
+  text(g,name,{r.L+16,r.T+5,r.R-10,r.T+37},13,c.ink,EAlign::Near,bold);
 }
 
-void grid(IGraphics& g, IRECT r) {
-  g.FillRoundRect(plot,r,5);
+void grid(IGraphics& g, const Palette& c, IRECT r) {
+  g.FillRoundRect(c.plot,r,5);
   for (int i=1;i<4;++i) {
     const float x = r.L+i*r.W()/4, y = r.T+i*r.H()/4;
-    g.DrawLine(gridLine,x,r.T+4,x,r.B-4);
-    g.DrawLine(gridLine,r.L+4,y,r.R-4,y);
+    g.DrawLine(c.gridLine,x,r.T+4,x,r.B-4);
+    g.DrawLine(c.gridLine,r.L+4,y,r.R-4,y);
   }
 }
 
 template<class F>
-void trace(IGraphics& g, IColor color, float start, float end, F y, float base=0) {
+void trace(IGraphics& g, IColor color, float start, float end, F y, float base=0, IColor shade=COLOR_TRANSPARENT) {
   float prev = y(0.f);
   const int steps = int(end-start);
   for (int i=1;i<=steps;++i) {
     const float x = start+i, next = y(float(i)/steps);
-    if (base > 0) {
-      auto shade = accent; shade.A = 108;
-      g.DrawLine(shade,x,base,x,next);
-    }
+    if (base > 0) g.DrawLine(shade,x,base,x,next);
     g.DrawLine(color,x-1,prev,x,next,nullptr,1.5f);
     prev = next;
   }
 }
 
-void choirPage(IGraphics& g, const Params& p, const Display& d) {
-  sectionTitle(g,vowelPanel,"VOWEL MORPH");
-  sectionTitle(g,singersPanel,"SINGERS");
-  sectionTitle(g,envelopePanel,"ENVELOPE");
-  sectionTitle(g,layersPanel,"OCTAVE LAYERS");
-  grid(g,{38,163,314,253});
+void choirPage(IGraphics& g, const Palette& c, const Params& p, const Display& d) {
+  sectionTitle(g,c,vowelPanel,"VOWEL MORPH");
+  sectionTitle(g,c,singersPanel,"SINGERS");
+  sectionTitle(g,c,envelopePanel,"ENVELOPE");
+  sectionTitle(g,c,layersPanel,"OCTAVE LAYERS");
+  grid(g,c,{38,163,314,253});
   const bool live = d.notes.load()>0;
   const float vowel = live ? d.vowel[0].load() : p[Vowel];
   const int a = vowel < 1 ? 0 : 1;
   const float scale = std::pow(1.34f,-p[Formant]*.01f);
-  trace(g,ink,48,304,[&](float t) {
+  trace(g,c.ink,48,304,[&](float t) {
     const float hz = 5500*t*scale;
     return 246.f-68.f*std::lerp(Choir::resonance(a,hz),Choir::resonance(a+1,hz),vowel-a);
-  },246);
-  text(g,"FORMANTS",{218,168,305,186},10,muted,EAlign::Far);
+  },246,c.accent.WithOpacity(.42f));
+  text(g,"FORMANTS",{218,168,305,186},10,c.muted,EAlign::Far);
   const char* vowels[]{"AAH","OOH","EEH"};
-  for (int i=0;i<3;++i) text(g,vowels[i],{37+113.f*i,302,89+113.f*i,330},12,ink,EAlign::Center,bold);
-  diamondMarker(g,conceptSlate,63+113*vowel,265,4.f);
-  grid(g,{360,162,880,236});
-  text(g,"L",{370,178,397,218},11,muted);
-  text(g,"R",{840,178,870,218},11,muted,EAlign::Far);
-  text(g,"PAN   /   PITCH",{714,129,876,157},10,muted,EAlign::Far);
+  for (int i=0;i<3;++i) text(g,vowels[i],{37+113.f*i,302,89+113.f*i,330},12,c.ink,EAlign::Center,bold);
+  diamondMarker(g,c.conceptSlate,63+113*vowel,265,4.f);
+  grid(g,c,{360,162,880,236});
+  text(g,"L",{370,178,397,218},11,c.muted);
+  text(g,"R",{840,178,870,218},11,c.muted,EAlign::Far);
+  text(g,"PAN   /   PITCH",{714,129,876,157},10,c.muted,EAlign::Far);
   for (int i=0;i<int(p[Singers]);++i) {
     const float pan = live ? d.pan[i].load() : (i==0 ? 0.f : (i%2 ? -1.f : 1.f)*(1-.117f*((i-1)/2))*p[Width]*.01f);
     const float pitch = live ? d.pitch[i].load() : std::sin(i*2.4f)*p[Ensemble]*.0001f;
     const float x = 620+225*pan, y = 199-std::clamp(1300*pitch,-26.f,26.f);
     const float r = live ? 2.5f+3*d.expression[i].load() : 3.5f;
-    auto c = conceptSlate; c.A = 32;
-    diamondMarker(g,c,x,y,2*r); c.A = live ? 245 : 165;
-    diamondMarker(g,c,x,y,r*1.2f);
+    auto marker = c.conceptSlate; marker.A = 32;
+    diamondMarker(g,marker,x,y,2*r); marker.A = live ? 245 : 165;
+    diamondMarker(g,marker,x,y,r*1.2f);
   }
   const char* layers[]{"+12    Heaven","    0    Main"," -12    Bass"," -24    Abyss"};
   for (int i=0;i<4;++i) {
     const float y = 430+i*46.f;
-    text(g,layers[i],{366,y-17,459,y+17},13,ink);
+    text(g,layers[i],{366,y-17,459,y+17},13,c.ink);
     char value[20]; std::snprintf(value,sizeof(value),"%.0f %%",p[Heaven-i]);
-    text(g,value,{814,y-17,872,y+17},12,ink,EAlign::Far);
+    text(g,value,{814,y-17,872,y+17},12,c.ink,EAlign::Far);
     const float peak = d.layer[3-i].load();
-    g.FillRoundRect(gridLine,{471,y+15,805,y+18},1);
-    if (peak>.001f) g.FillRoundRect(slateLine,{471,y+15,471+334*std::tanh(peak*6),y+18},1);
+    g.FillRoundRect(c.gridLine,{471,y+15,805,y+18},1);
+    if (peak>.001f) g.FillRoundRect(c.slateLine,{471,y+15,471+334*std::tanh(peak*6),y+18},1);
   }
 }
 
-void spectrum(IGraphics& g, const Params& p, const Display& d) {
-  grid(g,{589,162,880,236});
+void spectrum(IGraphics& g, const Palette& colors, const Params& p, const Display& d) {
+  grid(g,colors,{589,162,880,236});
   // Window the last 1024 output samples, evaluating just the displayed bands.
   const auto cursor = d.cursor.load(std::memory_order_acquire);
   float samples[1024];
@@ -217,9 +257,9 @@ void spectrum(IGraphics& g, const Params& p, const Display& d) {
     double a=0,b=0;
     for (float value : samples) { const double y = value+c*a-b; b=a; a=y; }
     const float db = 10.f*std::log10(float(std::max(1.e-10,(a*a+b*b-c*a*b)/65536)));
-    g.DrawLine(ink,600+4.f*i,229,600+4.f*i,229-std::clamp((db+85)*.62f,0.f,58.f),nullptr,2);
+    g.DrawLine(colors.ink,600+4.f*i,229,600+4.f*i,229-std::clamp((db+85)*.62f,0.f,58.f),nullptr,2);
   }
-  trace(g,slateLine,600,868,[&](float t) {
+  trace(g,colors.slateLine,600,868,[&](float t) {
     const float f=hz(t), x=f/p[Cutoff], k=1.4142f-p[Resonance]*.012f;
     const float gain = 1.f/std::sqrt((1-x*x)*(1-x*x)+k*k*x*x);
     const float dark = p[Darkness]*.01f;
@@ -228,24 +268,25 @@ void spectrum(IGraphics& g, const Params& p, const Display& d) {
   });
 }
 
-void effectsPage(IGraphics& g, const Params& p, const Display& d) {
-  sectionTitle(g,chorusPanel,"CHORUS");
-  sectionTitle(g,characterPanel,"CHARACTER");
-  sectionTitle(g,{24,364,558,609},"REVERB");
-  sectionTitle(g,{574,364,896,609},"SHIMMER");
-  text(g,"OUTPUT  /  FILTER",{719,130,878,156},10,muted,EAlign::Far);
-  spectrum(g,p,d);
-  grid(g,{40,162,542,236});
+void effectsPage(IGraphics& g, const Palette& c, const Params& p, const Display& d) {
+  sectionTitle(g,c,chorusPanel,"CHORUS");
+  sectionTitle(g,c,characterPanel,"CHARACTER");
+  sectionTitle(g,c,{24,364,558,609},"REVERB");
+  sectionTitle(g,c,{574,364,896,609},"SHIMMER");
+  text(g,"OUTPUT  /  FILTER",{719,130,878,156},10,c.muted,EAlign::Far);
+  spectrum(g,c,p,d);
+  grid(g,c,{40,162,542,236});
+  const IColor traces[]{c.ink,c.slateLine,c.muted};
   for (int i=0;i<int(p[ChorusVoices]);++i) {
     const float phase = d.phase.load()+.381966f*i;
     auto color = traces[(i+1)%3]; color.A = int(80+1.7f*p[ChorusMix]);
     const auto lfo = [&](float t) { return 193+12*(i+.5f)/p[ChorusVoices] - 1.3f*p[ChorusDepth]*std::sin(tau*(phase+t*p[ChorusRate]*2)); };
     trace(g,color,52,530,lfo);
-    diamondMarker(g,conceptSlate,52,lfo(0),4.f);
+    diamondMarker(g,c.conceptSlate,52,lfo(0),4.f);
   }
-  grid(g,{40,406,542,497});
+  grid(g,c,{40,406,542,497});
   const float start=50+p[PreDelay]*.19f;
-  g.DrawLine(rim,start,413,start,490);
+  g.DrawLine(c.rim,start,413,start,490);
   const float decay = p[Freeze]>.5f ? 0 : 6.90775f/std::max(.3f,p[ReverbDecay]);
   for (int i=0;i<128;++i) {
     const float t = i/127.f, x = std::lerp(start,531.f,t);
@@ -253,79 +294,75 @@ void effectsPage(IGraphics& g, const Params& p, const Display& d) {
     const float early = i<15 ? .45f+.55f*std::abs(std::sin(i*(.25f+p[Size]*.032f))) : 1.f;
     const float h = (19+.19f*p[ReverbMix])*std::exp(-decay*t*5)*early*(diffuse+(1-diffuse)*std::sin(71.f*i));
     const float high = h*std::exp(-t*(100-p[ReverbTone])*.12f*(1-p[Freeze]));
-    g.DrawLine(accent,x,451-h,x,451+h,nullptr,1.6f);
-    g.DrawLine(ink,x,451-high*.7f,x,451+high*.7f,nullptr,1.6f);
+    g.DrawLine(c.accent,x,451-h,x,451+h,nullptr,1.6f);
+    g.DrawLine(c.ink,x,451-high*.7f,x,451+high*.7f,nullptr,1.6f);
   }
-  grid(g,{590,406,880,497});
+  grid(g,c,{590,406,880,497});
   const int mode = int(p[ShiftMode]);
   for (int j=0;j<(mode==3 ? 2 : 1);++j) {
     const float shift = (j || mode==1 ? -12.f : mode==2 ? 7.f : 12.f)+p[ShiftPitch];
     for (int i=0;i<9;++i) {
-      auto c = j ? slateLine : ink;
-      c.A = int(52 + 2*p[Shimmer]*std::pow(.55f+.005f*p[ShiftFeedback],i));
+      auto color = j ? c.slateLine : c.ink;
+      color.A = int(52 + 2*p[Shimmer]*std::pow(.55f+.005f*p[ShiftFeedback],i));
       const float x=612+i*30.f, y=451-shift*i*.17f;
-      g.FillRoundRect(c,{x-9,y-2,x+9,y+2},2);
+      g.FillRoundRect(color,{x-9,y-2,x+9,y+2},2);
     }
   }
 }
 
-void motionPage(IGraphics& g, const Params& p, const Display& d) {
-  sectionTitle(g,motionPanel,"VOWEL MOTION");
+void motionPage(IGraphics& g, const Palette& c, const Params& p, const Display& d) {
+  sectionTitle(g,c,motionPanel,"VOWEL MOTION");
   const float phase = d.cycles.load();
   const int sync = int(p[Sync]);
   char status[100];
   std::snprintf(status,sizeof(status),"%.1f BPM     /     %.3f Hz",d.tempo.load(),sync ? d.tempo.load()/(60*beats[sync]) : p[Rate]);
-  text(g,status,{560,130,873,156},12,muted,EAlign::Far);
-  grid(g,{112,176,874,410});
+  text(g,status,{560,130,873,156},12,c.muted,EAlign::Far);
+  grid(g,c,{112,176,874,410});
   const char* labels[]{"EEH","OOH","AAH"};
-  for (int i=0;i<3;++i) text(g,labels[i],{44,178+i*101.f,95,206+i*101.f},13,ink,EAlign::Center,bold);
-  g.DrawLine(slateLine,308,182,308,404);
+  for (int i=0;i<3;++i) text(g,labels[i],{44,178+i*101.f,95,206+i*101.f},13,c.ink,EAlign::Center,bold);
+  g.DrawLine(c.slateLine,308,182,308,404);
+  const IColor traces[]{c.ink,c.slateLine,c.muted};
   for (int i=2;i>=0;--i) {
-    auto c = traces[i];
-    if (i) c.A = 95;
+    auto color = traces[i];
+    if (i) color.A = 95;
     const float offset = (i==0 ? 0.f : i==1 ? .005f : -.005f)*p[Individuality];
     auto y = [&](float x) {
       const auto wave = Choir::motion(phase+offset+2*x-.5,int(p[Shape]));
       return 394.f-101*Choir::morph(p[Vowel],p[Amount],wave);
     };
-    trace(g,c,124,860,y);
-    diamondMarker(g,conceptSlate.WithOpacity(i ? .55f : 1.f),308,y(.25f),i ? 4.f : 6.f);
+    trace(g,color,124,860,y);
+    diamondMarker(g,c.conceptSlate.WithOpacity(i ? .55f : 1.f),308,y(.25f),i ? 4.f : 6.f);
   }
   if (d.notes.load()) for (int i=0;i<int(p[Singers]);++i)
-    diamondMarker(g,slateLine,308+d.pan[i].load()*12,394-101*d.vowel[i].load(),4.f);
-  text(g,"BASE VOWEL",{46,439,185,472},12,muted);
-  text(g,"AAH",{161,439,207,472},12,ink);
-  text(g,"EEH",{830,439,870,472},12,ink);
-  text(g,"SHAPE",{443,493,624,517},11,muted,EAlign::Center);
-  text(g,"TEMPO SYNC",{652,493,835,517},11,muted,EAlign::Center);
-  text(g,sync ? "Rate follows host tempo" : "Free rate",{652,562,835,590},11,slateInk,EAlign::Center);
+    diamondMarker(g,c.slateLine,308+d.pan[i].load()*12,394-101*d.vowel[i].load(),4.f);
+  text(g,"BASE VOWEL",{46,439,185,472},12,c.muted);
+  text(g,"AAH",{161,439,207,472},12,c.ink);
+  text(g,"EEH",{830,439,870,472},12,c.ink);
+  text(g,"SHAPE",{443,493,624,517},11,c.muted,EAlign::Center);
+  text(g,"TEMPO SYNC",{652,493,835,517},11,c.muted,EAlign::Center);
+  text(g,sync ? "Rate follows host tempo" : "Free rate",{652,562,835,590},11,c.slateInk,EAlign::Center);
 }
 
-void footer(IGraphics& g, const Display& d) {
-  sectionTitle(g,outputPanel,"OUTPUT");
+void footer(IGraphics& g, const Palette& c, const Display& d) {
+  sectionTitle(g,c,{themeBounds.R+4,outputPanel.T,outputPanel.R,outputPanel.B},"OUTPUT");
   char count[32]; std::snprintf(count,sizeof(count),"%d / 16 notes",d.notes.load());
-  text(g,count,{42,657,142,683},11,muted);
+  text(g,count,{82,657,171,683},11,c.muted);
   const unsigned start = d.sweep.load(std::memory_order_acquire);
   for (int i=0;i<2;++i) {
     const auto& signal = i ? d.side : d.mid;
-    trace(g,i ? slateLine : ink,155,514,[&](float t) {
+    trace(g,i ? c.slateLine : c.ink,182,514,[&](float t) {
       const auto j=(start+unsigned(t*159))%160;
       return 658.f-25.f*std::tanh(7.f*signal[j].load(std::memory_order_relaxed));
     });
     const float peak=i ? d.right.load() : d.left.load();
     const float range=std::clamp(1.f+std::log10(std::max(.001f,peak))/3.f,0.f,1.f);
     const float y=647+i*17.f;
-    text(g,i ? "R" : "L",{544,y-5,563,y+10},11,muted);
-    g.FillRoundRect(gridLine,{564,y,786,y+6},2);
-    if (range>.01f) g.FillRoundRect(range>.95f ? ink : slateLine,{564,y,564+222*range,y+6},2);
+    text(g,i ? "R" : "L",{544,y-5,563,y+10},11,c.muted);
+    g.FillRoundRect(c.gridLine,{564,y,786,y+6},2);
+    if (range>.01f) g.FillRoundRect(range>.95f ? c.ink : c.slateLine,{564,y,564+222*range,y+6},2);
   }
 }
 
-struct EditorState {
-  int page=0, active=0;
-  Params saved=defaults();
-};
-using State = std::shared_ptr<EditorState>;
 OtherworldChoir& plugin(IControl* c) { return *static_cast<OtherworldChoir*>(c->GetDelegate()); }
 
 class PanelArt final : public IControl {
@@ -333,17 +370,23 @@ class PanelArt final : public IControl {
   Clock::time_point nextFrame=Clock::now();
   State state;
   ILayerPtr backdrops[3];
+  bool darkBackdrop=false;
   Params last{};
   unsigned cursor = 0;
   void drawBackdrop(IGraphics& g) {
+    if (darkBackdrop!=state->darkMode) {
+      for (auto& layer : backdrops) layer.reset();
+      darkBackdrop=state->darkMode;
+    }
     auto& layer=backdrops[state->page];
     if (!g.CheckLayer(layer)) {
+      const auto& c=state->colors();
       g.StartLayer(this,mRECT);
-      backdrop(g,mRECT);
+      backdrop(g,c,mRECT);
       if (state->page<2) {
         const float column=state->page==0 ? (vowelPanel.R+singersPanel.L)*.5f : (chorusPanel.R+characterPanel.L)*.5f;
-        sectionDivider(g,{column,122},{column,348});
-        sectionDivider(g,{column,364},{column,609});
+        sectionDivider(g,c,{column,122},{column,348});
+        sectionDivider(g,c,{column,364},{column,609});
       }
       layer=g.EndLayer();
     }
@@ -357,21 +400,22 @@ public:
     return IControl::IsDirty() || Clock::now()>=nextFrame || p.readParams()!=last || d.cursor.load()!=cursor;
   }
   void Draw(IGraphics& g) override {
+    const auto& c=state->colors();
     const auto& d=plugin(this).display();
     cursor=d.cursor.load(); last=plugin(this).readParams();
     nextFrame=Clock::now()+std::chrono::milliseconds(30);
     drawBackdrop(g);
     for (int i=0;i<2;++i) {
       const float x=(tabBounds[i].R+tabBounds[i+1].L)*.5f;
-      g.DrawLine(rim,x,28,x,52);
+      g.DrawLine(c.rim,x,28,x,52);
     }
     for (float x : {(previousPreset.R+presetName.L)*.5f,(presetName.R+nextPreset.L)*.5f})
-      g.DrawLine(rim,x,28,x,52);
-    if (last[Freeze]>.5f) text(g,"ROOM FROZEN",{630,78,895,107},11,slateInk,EAlign::Far);
-    if (state->page==0) choirPage(g,last,d);
-    if (state->page==1) effectsPage(g,last,d);
-    if (state->page==2) motionPage(g,last,d);
-    footer(g,d);
+      g.DrawLine(c.rim,x,28,x,52);
+    if (last[Freeze]>.5f) text(g,"ROOM FROZEN",{630,78,895,107},11,c.slateInk,EAlign::Far);
+    if (state->page==0) choirPage(g,c,last,d);
+    if (state->page==1) effectsPage(g,c,last,d);
+    if (state->page==2) motionPage(g,c,last,d);
+    footer(g,c,d);
   }
 };
 
@@ -379,6 +423,7 @@ class EnvelopeGraph final : public IControl {
   static constexpr float timeWidth=158.f, attackX=64.f, decayX=80.f, releaseX=288.f;
   static constexpr float baseY=475.f, gainHeight=58.f;
   enum ValueIndex { AttackValue, DecayValue, SustainValue, ReleaseValue };
+  State state;
   const OtherworldChoir* synth=nullptr;
   int grabbed=0, hovered=0;
   Point grabOffset{};
@@ -408,7 +453,7 @@ class EnvelopeGraph final : public IControl {
     return other*fraction/(1.-fraction);
   }
 public:
-  EnvelopeGraph() : IControl({38,406,314,497},{Attack,Decay,Sustain,Release}) {}
+  explicit EnvelopeGraph(State s) : IControl({38,406,314,497},{Attack,Decay,Sustain,Release}),state(s) {}
   void OnAttached() override { synth=&plugin(this); }
   bool IsHit(float x,float y) const override { return hitHandle(x,y)!=0; }
   int GetValIdxForPos(float x,float y) const override {
@@ -420,20 +465,21 @@ public:
     }
   }
   void Draw(IGraphics& g) override {
+    const auto& c=state->colors();
     const auto p=plugin(this).readParams();
     const auto shape=points(p);
     const float sustain=p[Sustain]*.01f, levels[]{0,1,sustain,sustain,0};
     constexpr const char* names[]{"A","D","S","R"};
-    grid(g,mRECT);
+    grid(g,c,mRECT);
     for (int i=0;i<4;++i) {
       const float a=std::round(shape[i].x), b=std::round(shape[i+1].x);
-      g.DrawLine(rim,a,414,a,476);
-      trace(g,ink,a,b,[&](float t) { return yForLevel(std::lerp(levels[i],levels[i+1],t)); },baseY);
-      text(g,names[i],{a,477,b,495},10,muted,EAlign::Center);
+      g.DrawLine(c.rim,a,414,a,476);
+      trace(g,c.ink,a,b,[&](float t) { return yForLevel(std::lerp(levels[i],levels[i+1],t)); },baseY,c.accent.WithOpacity(.42f));
+      text(g,names[i],{a,477,b,495},10,c.muted,EAlign::Center);
     }
     for (int i=1;i<=3;++i) {
       const bool active=i==grabbed || i==hovered;
-      diamondMarker(g,active ? slateInk : conceptSlate,shape[i].x,shape[i].y,active ? 5.5f : 4.5f);
+      diamondMarker(g,active ? c.slateInk : c.conceptSlate,shape[i].x,shape[i].y,active ? 5.5f : 4.5f);
     }
   }
   void OnMouseOver(float x,float y,const IMouseMod&) override { hovered=hitHandle(x,y); SetDirty(false); }
@@ -507,26 +553,29 @@ public:
 };
 
 class CreatorInfo final : public IControl {
+  State state;
   const IRECT card{230,248,690,452};
   const IRECT link{416,346,504,374}, close{644,258,680,294};
   PopupMotion motion;
   void drawCard(IGraphics& g) {
-    g.FillRoundRect(popupPaper,card,12);
-    g.DrawLine(muted,656,270,668,282,nullptr,1.5f);
-    g.DrawLine(muted,656,282,668,270,nullptr,1.5f);
-    text(g,"OtherworldChoir",{270,266,650,302},21,ink,EAlign::Center,bold);
-    text(g,"Created by: Kozlov Venedikt Vadimovich",{244,308,676,342},15,ink,EAlign::Center);
-    text(g,"v-vad.ru",link,13,slateInk,EAlign::Center);
-    g.DrawLine(slateLine,430,371,490,371);
-    text(g,"Build date: " __DATE__,{250,392,670,424},11,muted,EAlign::Center);
+    const auto& c=state->colors();
+    g.FillRoundRect(c.popupPaper,card,12);
+    g.DrawLine(c.muted,656,270,668,282,nullptr,1.5f);
+    g.DrawLine(c.muted,656,282,668,270,nullptr,1.5f);
+    text(g,"OtherworldChoir",{270,266,650,302},21,c.ink,EAlign::Center,bold);
+    text(g,"Created by: Kozlov Venedikt Vadimovich",{244,308,676,342},15,c.ink,EAlign::Center);
+    text(g,"v-vad.ru",link,13,c.slateInk,EAlign::Center);
+    g.DrawLine(c.slateLine,430,371,490,371);
+    text(g,"Build date: " __DATE__,{250,392,670,424},11,c.muted,EAlign::Center);
   }
 public:
-  CreatorInfo(IRECT bounds) : IControl(bounds) {}
+  CreatorInfo(IRECT bounds,State s) : IControl(bounds),state(s) {}
   bool IsHit(float x,float y) const override { return motion.visible() || logoBounds.Contains(x,y); }
   bool IsDirty() override { return motion.advance() || IControl::IsDirty(); }
   void Draw(IGraphics& g) override {
-    drawLogo(g,GetMouseIsOver() && !motion.visible());
-    motion.draw(g,*this,card,{90,46,60,77},[&] { drawCard(g); });
+    const auto& c=state->colors();
+    drawLogo(g,c,GetMouseIsOver() && !motion.visible());
+    motion.draw(g,*this,card,c.scrim.WithOpacity(.35f),[&] { drawCard(g); });
   }
   void OnMouseDown(float x,float y,const IMouseMod& mod) override {
     if (!mod.L) return;
@@ -577,9 +626,8 @@ class PresetBrowser final : public IControl {
   Clock::time_point nextScroll{}, scrollFrame{};
 
   static fs::path libraryPath() {
-    const wchar_t* dir=_wgetenv(L"LOCALAPPDATA");
-    if (!dir || !*dir) dir=_wgetenv(L"APPDATA");
-    return dir && *dir ? fs::path(dir)/"OtherworldChoir"/"PresetLibrary.txt" : fs::path{};
+    const auto folder=userDataFolder();
+    return folder.empty() ? fs::path{} : folder/"PresetLibrary.txt";
   }
   int categoryCount() const { return int(library.categories().size())+2; }
   const char* categoryName(int id) const {
@@ -681,7 +729,8 @@ class PresetBrowser final : public IControl {
     pendingId=id;
     nameConfirmed=false;
     GetUI()->ReleaseMouseCapture();
-    GetUI()->CreateTextEntry(*this,IText(16,ink,DEFAULT_FONT,EAlign::Near).WithTEColors(bg,ink),bounds,initial);
+    const auto& c=state->colors();
+    GetUI()->CreateTextEntry(*this,IText(16,c.ink,DEFAULT_FONT,EAlign::Near).WithTEColors(c.bg,c.ink),bounds,initial);
     // iPlug's Windows edit sends the same completion callback on Enter and on focus loss.
     if (action!=NameAction::Rename) {
       const auto parent=static_cast<HWND>(GetUI()->GetWindow());
@@ -760,12 +809,14 @@ class PresetBrowser final : public IControl {
     g.PathClipRegion();
   }
   void buttonSurface(IGraphics& g,IRECT r,bool enabled=true,bool primary=false) {
-    g.FillRoundRect(!enabled ? bg : r.Contains(hoverX,hoverY) ? accent : primary ? accentWash : bg,r,5);
-    if (enabled) g.DrawRoundRect(rim,r,5);
+    const auto& c=state->colors();
+    g.FillRoundRect(!enabled ? c.bg : r.Contains(hoverX,hoverY) ? c.accent : primary ? c.accentWash : c.bg,r,5);
+    if (enabled) g.DrawRoundRect(c.rim,r,5);
   }
   void button(IGraphics& g,IRECT r,const char* title,bool enabled=true,bool primary=false,float size=14) {
     buttonSurface(g,r,enabled,primary);
-    label(g,title,r.GetPadded(-3),size,enabled ? ink : muted.WithOpacity(.52f),EAlign::Center,bold);
+    const auto& c=state->colors();
+    label(g,title,r.GetPadded(-3),size,enabled ? c.ink : c.muted.WithOpacity(.52f),EAlign::Center,bold);
   }
   IRECT scrollThumb(IRECT track,float offset,int count,int capacity) const {
     const float h=std::max(24.f,track.H()*capacity/count);
@@ -780,8 +831,9 @@ class PresetBrowser final : public IControl {
     const auto thumb=scrollThumb(track,(categories ? categoryPosition : presetPosition).offset,count,capacity);
     const bool active=grabbedBar==(categories ? ScrollBar::Categories : ScrollBar::Presets);
     const float x=track.MW();
-    g.FillRoundRect(accentWash,{x-1.5f,track.T,x+1.5f,track.B},1.5f);
-    g.FillRoundRect(active || thumb.Contains(hoverX,hoverY) ? slateInk : slateLine,
+    const auto& c=state->colors();
+    g.FillRoundRect(c.accentWash,{x-1.5f,track.T,x+1.5f,track.B},1.5f);
+    g.FillRoundRect(active || thumb.Contains(hoverX,hoverY) ? c.slateInk : c.slateLine,
                     {x-1.5f,thumb.T,x+1.5f,thumb.B},1.5f);
   }
   void scrollBy(bool categories,float delta) {
@@ -822,36 +874,37 @@ public:
     apply(ids[(from+direction+count)%count]);
   }
   void Draw(IGraphics& g) override {
-    motion.draw(g,*this,card,{52,46,60,77},[&] { drawCard(g); });
+    motion.draw(g,*this,card,state->colors().scrim.WithOpacity(.2f),[&] { drawCard(g); });
   }
 private:
   void drawCard(IGraphics& g) {
-    g.FillRoundRect(popupPaper,card,12);
-    g.DrawRoundRect(rim,card,12);
-    label(g,"Preset Browser",{132,88,740,122},23,ink,EAlign::Near,bold);
+    const auto& c=state->colors();
+    g.FillRoundRect(c.popupPaper,card,12);
+    g.DrawRoundRect(c.rim,card,12);
+    label(g,"Preset Browser",{132,88,740,122},23,c.ink,EAlign::Near,bold);
     const float cx=closeBox.MW(), cy=closeBox.MH();
-    const auto closeInk=closeBox.Contains(hoverX,hoverY) ? ink : slateInk;
+    const auto closeInk=closeBox.Contains(hoverX,hoverY) ? c.ink : c.slateInk;
     g.DrawLine(closeInk,cx-4,cy-4,cx+4,cy+4,nullptr,1.5f);
     g.DrawLine(closeInk,cx+4,cy-4,cx-4,cy+4,nullptr,1.5f);
-    label(g,"CATEGORIES",{132,139,326,165},13,muted,EAlign::Near,bold);
+    label(g,"CATEGORIES",{132,139,326,165},13,c.muted,EAlign::Near,bold);
     const auto heading=std::string(categoryName(category))+"  /  "+std::to_string(rows.size());
-    label(g,heading.c_str(),{350,139,788,165},15,muted,EAlign::Near,bold);
-    g.DrawLine(gridLine,338,139,338,539);
-    g.FillRoundRect(bg.WithOpacity(.66f),categoryList,5);
-    g.FillRoundRect(bg.WithOpacity(.66f),presetList,5);
+    label(g,heading.c_str(),{350,139,788,165},15,c.muted,EAlign::Near,bold);
+    g.DrawLine(c.gridLine,338,139,338,539);
+    g.FillRoundRect(c.bg.WithOpacity(.66f),categoryList,5);
+    g.FillRoundRect(c.bg.WithOpacity(.66f),presetList,5);
     const IRECT categoryViewport{categoryList.L,categoryList.T,categoryList.R,categoryScroll.B};
     for (int i=int(categoryPosition.offset);i<categoryCount() && i<categoryPosition.offset+categoryRows;++i) {
       const int id=i-2;
       const auto r=rowBox(categoryList,i-categoryPosition.offset);
       g.PathClipRegion(categoryViewport);
       if (id==category || (categoryViewport.Contains(hoverX,hoverY) && r.Contains(hoverX,hoverY)))
-        g.FillRoundRect(id==category ? accent : accentWash,r,4);
+        g.FillRoundRect(id==category ? c.accent : c.accentWash,r,4);
       g.PathClipRegion();
-      label(g,categoryName(id),{r.L+10,r.T,r.R-8,r.B},15,ink,EAlign::Near,id==category ? bold : DEFAULT_FONT,categoryViewport);
+      label(g,categoryName(id),{r.L+10,r.T,r.R-8,r.B},15,c.ink,EAlign::Near,id==category ? bold : DEFAULT_FONT,categoryViewport);
     }
     const auto plus=plusBox();
-    if (writable && plus.Contains(hoverX,hoverY)) g.FillRoundRect(accentWash,plus,4);
-    const auto plusInk=writable ? slateInk : rim;
+    if (writable && plus.Contains(hoverX,hoverY)) g.FillRoundRect(c.accentWash,plus,4);
+    const auto plusInk=writable ? c.slateInk : c.rim;
     g.DrawLine(plusInk,plus.L+9,plus.MH(),plus.L+21,plus.MH(),nullptr,1.5f);
     g.DrawLine(plusInk,plus.L+15,plus.MH()-6,plus.L+15,plus.MH()+6,nullptr,1.5f);
     for (int i=int(presetPosition.offset);i<int(rows.size()) && i<presetPosition.offset+visibleRows;++i) {
@@ -861,25 +914,25 @@ private:
       const bool hovered=presetList.Contains(hoverX,hoverY);
       g.PathClipRegion(presetList);
       if (source || p.id==selected || (!dragging && hovered && r.Contains(hoverX,hoverY)))
-        g.FillRoundRect(source || p.id!=selected ? accentWash : accent,r,4);
+        g.FillRoundRect(source || p.id!=selected ? c.accentWash : c.accent,r,4);
       const float x=favorite.MW(), y=favorite.MH(), tip=6;
-      if (p.favorite) diamondMarker(g,slateInk,x,y,tip);
+      if (p.favorite) diamondMarker(g,c.slateInk,x,y,tip);
       else {
-        const auto color=hovered && favorite.Contains(hoverX,hoverY) ? ink : slateLine;
+        const auto color=hovered && favorite.Contains(hoverX,hoverY) ? c.ink : c.slateLine;
         g.DrawLine(color,x,y-tip,x+tip,y,nullptr,1.3f);
         g.DrawLine(color,x+tip,y,x,y+tip,nullptr,1.3f);
         g.DrawLine(color,x,y+tip,x-tip,y,nullptr,1.3f);
         g.DrawLine(color,x-tip,y,x,y-tip,nullptr,1.3f);
       }
       g.PathClipRegion();
-      label(g,p.name.c_str(),{r.L+10,r.T,favorite.L-6,r.B},15,source ? muted : ink,EAlign::Near,p.id==selected ? bold : DEFAULT_FONT,presetList);
+      label(g,p.name.c_str(),{r.L+10,r.T,favorite.L-6,r.B},15,source ? c.muted : c.ink,EAlign::Near,p.id==selected ? bold : DEFAULT_FONT,presetList);
     }
-    if (rows.empty()) label(g,category==FavoritePresets ? "No favorites yet." : "No presets in this category.",presetList,15,muted,EAlign::Center);
+    if (rows.empty()) label(g,category==FavoritePresets ? "No favorites yet." : "No presets in this category.",presetList,15,c.muted,EAlign::Center);
     if (dragging) {
       const int slot=dropSlot(hoverX,hoverY);
       if (validDrop(slot)) {
         const float y=std::clamp(presetList.T+rowHeight*(slot-presetPosition.offset)-1,presetList.T+1,presetList.B-1);
-        g.DrawLine(slateInk,presetList.L+6,y,presetList.R-6,y,nullptr,2.f);
+        g.DrawLine(c.slateInk,presetList.L+6,y,presetList.R-6,y,nullptr,2.f);
       }
     }
     drawScrollBar(g,true);
@@ -1089,17 +1142,18 @@ class Navigation final : public IControl {
 public:
   Navigation(IRECT r,State s,PresetBrowser& b,int a) : IControl(r),state(s),browser(b),action(a) {}
   void Draw(IGraphics& g) override {
+    const auto& c=state->colors();
     if (action!=4) {
       if (action<3) {
         const bool active=action==state->page;
-        text(g,pages[action],mRECT,12,active || GetMouseIsOver() ? ink : slateInk,EAlign::Center,
+        text(g,pages[action],mRECT,12,active || GetMouseIsOver() ? c.ink : c.slateInk,EAlign::Center,
              active ? bold : DEFAULT_FONT);
-      } else triangleMarker(g,GetMouseIsOver() ? ink : slateInk,mRECT.MW(),mRECT.MH(),{action==3 ? -1.f : 1.f,0});
+      } else triangleMarker(g,GetMouseIsOver() ? c.ink : c.slateInk,mRECT.MW(),mRECT.MH(),{action==3 ? -1.f : 1.f,0});
       return;
     }
     auto name=browser.currentName();
     const IRECT nameBox=mRECT.GetHPadded(-12.f);
-    const IText face(18,ink,bold,EAlign::Center);
+    const IText face(18,c.ink,bold,EAlign::Center);
     auto measured=nameBox;
     if (g.MeasureText(face,name.c_str(),measured)>nameBox.W()) {
       const bool edited=name.ends_with(" *");
@@ -1129,45 +1183,82 @@ public:
   }
 };
 
-IVStyle style() {
-  return DEFAULT_STYLE.WithColor(kBG,COLOR_TRANSPARENT).WithColor(kFG,paper)
-    .WithColor(kPR,accent).WithColor(kFR,muted).WithColor(kX1,slateLine).WithRoundness(.24f)
-    .WithColor(kSH,gridLine).WithColor(kHL,accent.WithOpacity(.22f)).WithDrawShadows(false)
-    .WithLabelText(IText(16,muted)).WithValueText(IText(16,ink).WithTEColors(paper,ink));
+IVStyle style(const Palette& c) {
+  return DEFAULT_STYLE.WithColor(kBG,COLOR_TRANSPARENT).WithColor(kFG,c.paper)
+    .WithColor(kPR,c.accent).WithColor(kFR,c.muted).WithColor(kX1,c.slateLine).WithRoundness(.24f)
+    .WithColor(kSH,c.gridLine).WithColor(kHL,c.accent.WithOpacity(.22f)).WithDrawShadows(false)
+    .WithLabelText(IText(16,c.muted)).WithValueText(IText(16,c.ink).WithTEColors(c.paper,c.ink));
 }
 
-IVStyle buttonStyle() {
-  return style().WithShowLabel(false).WithDrawFrame(false).WithColor(kFG,plot.WithOpacity(1.f));
+IVStyle buttonStyle(const Palette& c) {
+  return style(c).WithShowLabel(false).WithDrawFrame(false).WithColor(kFG,c.plot.WithOpacity(1.f));
 }
 
 class ShimmerTypeMenu final : public IVMenuButtonControl {
+  State state;
 public:
-  explicit ShimmerTypeMenu(IRECT bounds)
-    : IVMenuButtonControl(bounds,ShiftMode,"",buttonStyle()
-        .WithColor(kFG,COLOR_TRANSPARENT).WithColor(kPR,COLOR_TRANSPARENT)
-        .WithColor(kHL,COLOR_TRANSPARENT)) {}
+  static IVStyle appearance(const Palette& c) {
+    return buttonStyle(c).WithColor(kFG,COLOR_TRANSPARENT).WithColor(kPR,COLOR_TRANSPARENT)
+                         .WithColor(kHL,COLOR_TRANSPARENT);
+  }
+  ShimmerTypeMenu(IRECT bounds,State s)
+    : IVMenuButtonControl(bounds,ShiftMode,"",appearance(s->colors())),state(s) {}
 
   void Draw(IGraphics& g) override {
-    triangleMarker(g,slateInk,mRECT.R-17.f,mRECT.MH(),{0,1});
+    triangleMarker(g,state->colors().slateInk,mRECT.R-17.f,mRECT.MH(),{0,1});
+  }
+};
+
+class ThemeToggle final : public IControl {
+  State state;
+  ShimmerTypeMenu& shimmer;
+public:
+  ThemeToggle(State s,ShimmerTypeMenu& menu) : IControl(themeBounds),state(s),shimmer(menu) {
+    SetTooltip("Switch light / dark mode");
+  }
+  void Draw(IGraphics& g) override {
+    const auto& c=state->colors();
+    const float x=mRECT.MW(), y=mRECT.MH(), tip=8.f;
+    if (GetMouseIsOver()) g.FillRoundRect(c.accentWash,mRECT.GetPadded(-3.f),6.f);
+    const auto color=GetMouseIsOver() ? c.ink : c.slateInk;
+    g.FillTriangle(color,x,y-tip,x+(state->darkMode ? tip : -tip),y,x,y+tip);
+    g.PathMoveTo(x,y-tip);
+    g.PathLineTo(x+tip,y);
+    g.PathLineTo(x,y+tip);
+    g.PathLineTo(x-tip,y);
+    g.PathClose();
+    g.PathStroke(color,1.4f);
+  }
+  void OnMouseDown(float,float,const IMouseMod& mod) override {
+    if (!mod.L) return;
+    state->darkMode=!state->darkMode;
+    state->saveTheme();
+    const auto& c=state->colors();
+    for (auto* button : state->themedButtons) button->SetStyle(buttonStyle(c));
+    shimmer.SetStyle(ShimmerTypeMenu::appearance(c));
+    GetUI()->SetAllControlsDirty();
   }
 };
 
 class ChoirSlider final : public IVSliderControl {
+  State state;
 public:
-  ChoirSlider(IRECT bounds, Param param)
-    : IVSliderControl(bounds,param,"",style().WithShowLabel(false).WithShowValue(false),
-                      false,EDirection::Horizontal,1.,7,3,true) {}
+  ChoirSlider(IRECT bounds, Param param, State s)
+    : IVSliderControl(bounds,param,"",style(s->colors()).WithShowLabel(false).WithShowValue(false),
+                      false,EDirection::Horizontal,1.,7,3,true),state(s) {}
 
   void DrawTrack(IGraphics& g,const IRECT& filled) override {
     const float y=mTrackBounds.MH();
-    g.DrawLine(progressEdge,mTrackBounds.L,y,mTrackBounds.R,y,&mBlend,progressStroke);
+    const auto color=state->colors().progressEdge;
+    g.DrawLine(color,mTrackBounds.L,y,mTrackBounds.R,y,&mBlend,progressStroke);
     constexpr float fillHalfHeight=1.25f*1.5f;
     if (filled.R>mTrackBounds.L)
-      g.FillRect(progressEdge,{mTrackBounds.L,y-fillHalfHeight,filled.R,y+fillHalfHeight},&mBlend);
+      g.FillRect(color,{mTrackBounds.L,y-fillHalfHeight,filled.R,y+fillHalfHeight},&mBlend);
   }
 
   void DrawHandle(IGraphics& g,const IRECT& bounds) override {
-    const auto color=mMouseDown || GetMouseIsOver() ? slateInk : conceptSlate;
+    const auto& c=state->colors();
+    const auto color=mMouseDown || GetMouseIsOver() ? c.slateInk : c.conceptSlate;
     diamondMarker(g,color,bounds.MW(),bounds.MH(),bounds.W()*.5f,{0.f,-1.f},&mBlend);
   }
 };
@@ -1207,23 +1298,25 @@ std::string knobValue(double value, std::string_view unit) {
 }
 
 class ChoirKnob final : public IVKnobControl {
+  State state;
   float previousY = 0;
   const bool compact;
 
   void drawReadout(IGraphics& g, const char* value, IRECT box, float size, const char* font) {
-    auto appearance=IText(size,conceptSlate,font,EAlign::Center);
+    auto appearance=IText(size,state->colors().conceptSlate,font,EAlign::Center);
     auto measured=box;
     const float width=g.MeasureText(appearance,value,measured);
     if (width>box.W()) appearance=appearance.WithSize(size*box.W()/width);
     g.DrawText(appearance,value,box,&mBlend);
   }
 public:
-  ChoirKnob(IRECT bounds, Param param, const char* name, bool compact=false)
-    : IVKnobControl(bounds,param,name,style().WithShowLabel(!compact).WithShowValue(!compact)),
-      compact(compact) {
+  ChoirKnob(IRECT bounds, Param param, const char* name, State s, bool compact=false)
+    : IVKnobControl(bounds,param,name,style(s->colors()).WithShowLabel(!compact).WithShowValue(!compact)),
+      state(s),compact(compact) {
     mHideCursorOnDrag=false;
   }
   void Draw(IGraphics& g) override {
+    const auto& c=state->colors();
     // Scale the 114-unit concept from Docs/SVG/Knob.svg into each control slot.
     const float s=std::min(mRECT.W()/96.f,mRECT.H()/(compact ? 98.f : 110.f));
     const float cx=mRECT.MW(), cy=mRECT.MH()+(compact ? 0.f : 12.f*s);
@@ -1235,17 +1328,17 @@ public:
       return Point{std::sin(a),-std::cos(a)};
     };
 
-    if (angle>start) g.DrawArc(progressEdge,cx,cy,track,start,angle,&mBlend,compact ? .6f : progressStroke);
+    if (angle>start) g.DrawArc(c.progressEdge,cx,cy,track,start,angle,&mBlend,compact ? .6f : progressStroke);
     const float marker=std::max(.85f,1.11f*s);
     for (float a : {start,end}) {
       const auto d=radial(a);
       const float x=cx+d.x*track, y=cy+d.y*track;
-      g.FillRect(conceptSlate,{x-marker,y-marker,x+marker,y+marker},&mBlend);
+      g.FillRect(c.conceptSlate,{x-marker,y-marker,x+marker,y+marker},&mBlend);
     }
 
     // NanoVG accepts two gradient stops at a time. Concentric segments keep the
     // reference's gently lit center and its much steeper falloff at the rim.
-    const IColor shades[]{bg,{255,0xF0,0xF5,0xFD},{255,0xDD,0xE4,0xEF},{255,0xB6,0xC2,0xD0},progressEdge};
+    const IColor shades[]{c.bg,c.knobInner,c.knobMid,c.knobOuter,c.progressEdge};
     constexpr float stops[]{0.f,.45f,.73f,.90f,1.f};
     for (int i=4;i>0;--i) {
       const float r=body*stops[i];
@@ -1253,7 +1346,7 @@ public:
       g.PathFill(IPattern::CreateRadialGradient(cx,cy,r,
         {{shades[i-1],stops[i-1]/stops[i]},{shades[i],1.f}}),{},&mBlend);
     }
-    const auto outline=mMouseDown || GetMouseIsOver() ? slateInk : conceptSlate;
+    const auto outline=mMouseDown || GetMouseIsOver() ? c.slateInk : c.conceptSlate;
     g.DrawCircle(outline,cx,cy,body,&mBlend,std::max(.85f,2.f*s));
 
     const auto d=radial(angle);
@@ -1286,12 +1379,13 @@ public:
 
 void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
   if (g.NControls()) return;
-  g.AttachCornerResizer(EUIResizerMode::Scale,false,slateLine,slateInk,ink,14.f);
+  g.AttachCornerResizer(EUIResizerMode::Scale,false,light.slateLine,rgb(0x798BA1),rgb(0x879BB5),14.f);
   if (!g.LoadFont(DEFAULT_FONT,"Segoe UI",ETextStyle::Normal)) g.LoadFont(DEFAULT_FONT,"Arial",ETextStyle::Normal);
   if (!g.LoadFont(bold,"Segoe UI",ETextStyle::Bold)) g.LoadFont(bold,"Arial",ETextStyle::Bold);
   if (!g.LoadFont(corbel,"Corbel",ETextStyle::Bold)) g.LoadFont(corbel,"Segoe UI",ETextStyle::Bold);
   if (!g.LoadFont(valueFont,"Jost Medium",ETextStyle::Normal)) g.LoadFont(valueFont,"Segoe UI",ETextStyle::Normal);
   g.EnableMouseOver(true);
+  g.EnableTooltips(true);
   auto state=std::make_shared<EditorState>();
   g.AttachControl(new PanelArt(g.GetBounds(),state));
   auto browser=std::make_unique<PresetBrowser>(g.GetBounds(),state);
@@ -1299,41 +1393,44 @@ void LayoutChoirEditor(iplug::igraphics::IGraphics& g) {
   g.AttachControl(new Navigation(previousPreset,state,*browser,3));
   g.AttachControl(new Navigation(presetName,state,*browser,4));
   g.AttachControl(new Navigation(nextPreset,state,*browser,5));
-  g.AttachControl(new ChoirKnob({812,626,885,692},Level,"Output"));
+  g.AttachControl(new ChoirKnob({812,626,885,692},Level,"Output",state));
   int page=0;
   const auto add=[&](IControl* c) { g.AttachControl(c,-1,pages[page]); c->Hide(page!=0); };
-  const auto slider=[&](IRECT r,Param param) { add(new ChoirSlider(r,param)); };
+  const auto addButton=[&](auto* button) { add(button); state->themedButtons.push_back(button); };
+  const auto slider=[&](IRECT r,Param param) { add(new ChoirSlider(r,param,state)); };
   struct Entry { Param param; const char* name; };
   const auto row=[&](float start,float end,float y,std::initializer_list<Entry> items) {
     const float width=(end-start)/items.size();
     for (const auto& item : items) {
-      add(new ChoirKnob({start+2,y,start+width-2,y+91},item.param,item.name));
+      add(new ChoirKnob({start+2,y,start+width-2,y+91},item.param,item.name,state));
       start+=width;
     }
   };
-  add(new EnvelopeGraph());
+  add(new EnvelopeGraph(state));
   slider({56,270,296,303},Vowel);
   for (int i=0;i<4;++i) slider({464,416+i*46.f,812,444+i*46.f},Param(Heaven-i));
   row(352,888,246,{{Singers,"Singers"},{Ensemble,"Ensemble"},{Humanize,"Humanize"},{Drift,"Drift"},
       {Vibrato,"Vibrato"},{Formant,"Formant"},{Air,"Air"},{Width,"Width"}});
   row(31,321,505,{{Attack,"Attack"},{Decay,"Decay"},{Sustain,"Sustain"},{Release,"Release"}});
   page=1;
-  add(new ChoirKnob({100,129,128,157},ChorusMix,"",true));
+  add(new ChoirKnob({100,129,128,157},ChorusMix,"",state,true));
   row(31,551,246,{{ChorusVoices,"Voices"},{ChorusRate,"Rate"},{ChorusDepth,"Depth"},
       {ChorusFeedback,"Feedback"},{Spread,"Spread"}});
   row(580,890,246,{{Cutoff,"Cutoff"},{Resonance,"Resonance"},{Warmth,"Warmth"},{Darkness,"Darkness"}});
-  add(new ChoirKnob({95,371,123,399},ReverbMix,"",true));
+  add(new ChoirKnob({95,371,123,399},ReverbMix,"",state,true));
   row(29,553,505,{{Size,"Size"},{ReverbDecay,"Decay"},{PreDelay,"Pre-delay"},
       {Diffusion,"Diffusion"},{ReverbTone,"Tone"},{LowCut,"Low Cut"},{Modulation,"Modulate"}});
-  add(new IVToggleControl({405,370,543,400},Freeze,"",buttonStyle(),"Freeze","FROZEN"));
+  addButton(new IVToggleControl({405,370,543,400},Freeze,"",buttonStyle(state->colors()),"Freeze","FROZEN"));
   row(580,890,505,{{Shimmer,"Amount"},{ShiftFeedback,"Feedback"},{ShiftPitch,"Pitch trim"},{Damping,"Damping"}});
-  add(new ShimmerTypeMenu({721,370,880,400}));
+  auto* shimmer=new ShimmerTypeMenu({721,370,880,400},state);
+  add(shimmer);
   page=2;
   slider({208,438,808,473},Vowel);
   row(60,403,493,{{Amount,"Amount"},{Rate,"Free rate"},{Individuality,"Individuality"}});
-  add(new IVMenuButtonControl({443,522,624,559},Shape,"",buttonStyle()));
-  add(new IVMenuButtonControl({652,522,835,559},Sync,"",buttonStyle()));
-  g.AttachControl(new CreatorInfo(g.GetBounds()));
+  addButton(new IVMenuButtonControl({443,522,624,559},Shape,"",buttonStyle(state->colors())));
+  addButton(new IVMenuButtonControl({652,522,835,559},Sync,"",buttonStyle(state->colors())));
+  g.AttachControl(new ThemeToggle(state,*shimmer));
+  g.AttachControl(new CreatorInfo(g.GetBounds(),state));
   g.AttachControl(browser.release())->Hide(true);
 }
 #endif

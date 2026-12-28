@@ -214,7 +214,7 @@ int wmain(int argc, wchar_t** argv) {
     auto* view = ctrl->createView(ViewType::kEditor);
     check(parent && view && view->isPlatformTypeSupported(kPlatformTypeHWND) == kResultOk &&
       view->attached(parent, kPlatformTypeHWND) == kResultOk, "Editor could not attach");
-    const HWND child = GetWindow(parent, GW_CHILD);
+    HWND child = GetWindow(parent, GW_CHILD);
     check(child != nullptr, "Editor window not created");
     RECT bounds{};
     check(GetClientRect(child, &bounds) && bounds.right > 0 &&
@@ -335,7 +335,6 @@ int wmain(int argc, wchar_t** argv) {
     click(776,104);
     pump();
     check(std::filesystem::exists(library),"Preset library disappeared after editing");
-    std::filesystem::remove_all(profile);
     if (screens) {
       notes.count=0;
       notes.add(true,55,0);
@@ -397,8 +396,41 @@ int wmain(int argc, wchar_t** argv) {
           std::abs(frame.requested.getWidth()-bounds.right)<=1 && std::abs(frame.requested.getHeight()-bounds.bottom)<=1,
           "Host wrapper, reported dimensions, and editor view disagree after correction");
     view->setFrame(nullptr);
-    check(view->removed() == kResultOk, "Editor could not detach");
-    view->release();
+    const auto detach = [&] {
+      check(view->removed() == kResultOk, "Editor could not detach");
+      view->release();
+    };
+    const auto reopen = [&] {
+      detach();
+      view=ctrl->createView(ViewType::kEditor);
+      check(view && view->attached(parent,kPlatformTypeHWND)==kResultOk,"Editor could not reopen");
+      child=GetWindow(parent,GW_CHILD);
+      check(child && GetClientRect(child,&bounds),"Reopened editor has no client area");
+      pump();
+    };
+    const auto backgroundIsDark = [&] {
+      const HDC dc=GetDC(child);
+      const auto color=GetPixel(dc,8*bounds.right/920,200*bounds.bottom/706);
+      ReleaseDC(child,dc);
+      check(color!=CLR_INVALID,"Could not sample the editor background");
+      return GetRValue(color)<128;
+    };
+    check(!backgroundIsDark(),"Editor should default to light mode");
+    const auto output=ctrl->getParamNormalized(otherworld::Level);
+    click(43,658);
+    check(backgroundIsDark(),"Theme button did not switch to dark mode");
+    click(251,40);
+    check(backgroundIsDark(),"Changing tabs restored a light backdrop");
+    if (screens) capture(child,bounds,L"dark-mode.png");
+    reopen();
+    check(backgroundIsDark(),"Reopened editor did not restore dark mode");
+    click(43,658);
+    check(!backgroundIsDark(),"Theme button did not switch back to light mode");
+    reopen();
+    check(!backgroundIsDark(),"Reopened editor did not restore light mode");
+    check(ctrl->getParamNormalized(otherworld::Level)==output,"Theme button changed the output level");
+    detach();
+    std::filesystem::remove_all(profile);
     DestroyWindow(parent);
   }
   audio->setProcessing(false);
