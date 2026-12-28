@@ -28,8 +28,12 @@ install(FILES "$<TARGET_FILE:OtherworldChoir-vst3>"
 if(OTHERWORLD_BUILD_CLAP)
   # Both formats have the same output basename. Keep MSVC import libraries separate.
   set_target_properties(OtherworldChoir-clap PROPERTIES ARCHIVE_OUTPUT_NAME OtherworldChoir-clap)
+  set(installer_artwork "${CMAKE_BINARY_DIR}/installer-artwork")
   add_custom_target(OtherworldInstaller
+    COMMAND powershell.exe -NoProfile -ExecutionPolicy Bypass
+      -File "${PROJECT_SOURCE_DIR}/Installer/Build-Artwork.ps1" -OutputDir "${installer_artwork}"
     COMMAND ISCC.exe /Qp "/DVersion=${PROJECT_VERSION}"
+      "/DArtworkDir=${installer_artwork}"
       "/DVST3File=$<TARGET_FILE:OtherworldChoir-vst3>"
       "/DClapFile=$<TARGET_FILE:OtherworldChoir-clap>"
       "/O${CMAKE_BINARY_DIR}/installer" "${PROJECT_SOURCE_DIR}/OtherworldChoir.iss"

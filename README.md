@@ -14,6 +14,8 @@ Build output: `build-release/out/OtherworldChoir.vst3`.
 
 Run `.\Build-Installer.cmd` from PowerShell in a prepared checkout. It builds both Release formats and creates `build-release/installer/OtherworldChoir-<version>-Windows-x64-Setup.exe`. Distribute just that EXE. Users can select VST3, CLAP or both, choose each scan folder independently, and uninstall through Windows Settings → Apps. To remove a previously installed format or move it without leaving a duplicate, uninstall before reinstalling.
 
+The build generates the wizard artwork and setup icon from `Docs/SVG/Logo.svg` and the plug-in's color palette. In the format picker, a filled diamond means selected; use Tab and Space to change selections with the keyboard. Windows High Contrast uses the standard Inno Setup format picker.
+
 On a fresh machine, prepare iPlug2 and VST3 as described under **Build and test** below. Install Inno Setup 6.3+ (6.x) with `ISCC.exe` in its default location or on PATH. For a fresh iPlug2 checkout with only placeholder CLAP folders, run:
 
 ```powershell
