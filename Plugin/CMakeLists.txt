@@ -21,7 +21,7 @@ endif()
 
 iplug_add_plugin(OtherworldChoir FORMATS ${choir_formats}
   SOURCES OtherworldChoir.cpp OtherworldChoir.h Editor.cpp Editor.h config.h
-  LINK OtherworldDSP)
+  LINK OtherworldDSP OtherworldPresets comctl32)
 install(FILES "$<TARGET_FILE:OtherworldChoir-vst3>"
   DESTINATION OtherworldChoir.vst3/Contents/x86_64-win COMPONENT VST3)
 

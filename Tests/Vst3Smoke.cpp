@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <filesystem>
 #include <objidl.h>
 namespace Gdiplus { using std::min; using std::max; }
 #include <gdiplus.h>
@@ -33,6 +34,16 @@ template<class T> struct Borrowed : T {
   tresult PLUGIN_API queryInterface(const TUID, void** out) override { *out = nullptr; return kNoInterface; }
   uint32 PLUGIN_API addRef() override { return 1; }
   uint32 PLUGIN_API release() override { return 1; }
+};
+
+struct ResizeFrame final : Borrowed<IPlugFrame> {
+  ViewRect requested{};
+  int calls=0;
+  tresult PLUGIN_API resizeView(IPlugView* view,ViewRect* size) override {
+    ++calls;
+    requested=*size;
+    return view->onSize(size);
+  }
 };
 
 // Optional local snapshots of the plug-in client area, for layout review.
@@ -111,6 +122,13 @@ struct Notes final : Borrowed<IEventList> {
 
 int wmain(int argc, wchar_t** argv) {
   check(argc > 1, "Pass the VST3 module path");
+  const bool screens=argc>2 && std::wcscmp(argv[2],L"--screens")==0;
+  const bool editor=screens || (argc>2 && std::wcscmp(argv[2],L"--editor")==0);
+  std::filesystem::path profile;
+  if (editor) {
+    profile=std::filesystem::temp_directory_path()/(L"otherworld-editor-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
+    check(SetEnvironmentVariableW(L"LOCALAPPDATA",profile.c_str())!=0,"Cannot isolate test preset library");
+  }
   const auto module = LoadLibraryW(argv[1]);
   check(module != nullptr, "Module could not load");
   const auto init = reinterpret_cast<bool (PLUGIN_API*)()>(GetProcAddress(module, "InitDll"));
@@ -190,8 +208,7 @@ int wmain(int argc, wchar_t** argv) {
   check(std::all_of(l.begin(), l.end(), [](float x){return std::abs(x) < .0001f;}), "Notes did not release");
   check(audio->getLatencySamples() == 0 && audio->getTailSamples() >= 48000, "Unexpected latency or tail report");
 
-  const bool screens = argc>2 && std::wcscmp(argv[2],L"--screens")==0;
-  if (screens || (argc > 2 && std::wcscmp(argv[2], L"--editor") == 0)) {
+  if (editor) {
     HWND parent = CreateWindowExW(0, L"STATIC", L"OtherworldChoir test host", WS_OVERLAPPEDWINDOW,
       0, 0, 960, 760, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     auto* view = ctrl->createView(ViewType::kEditor);
@@ -238,9 +255,73 @@ int wmain(int argc, wchar_t** argv) {
     SendMessageW(child, WM_LBUTTONUP, 0, point(67,520));
     pump();
     check(std::abs(ctrl->getParamNormalized(otherworld::Attack) - before) > .001, "Envelope knob did not respond");
-    click(780,40);
+    click(650,40); // Open the browser from the preset name.
+    pump(); // Let the popup settle before interacting with it.
+    const auto wheel = [&](int delta) {
+      POINT cursor{430*bounds.right/920,183*bounds.bottom/706};
+      ClientToScreen(child,&cursor);
+      SendMessageW(child,WM_MOUSEWHEEL,MAKEWPARAM(0,delta),MAKELPARAM(cursor.x,cursor.y));
+      for (int i=0;i<4;++i) pump();
+    };
+    wheel(-WHEEL_DELTA);
+    click(430,183); // The top row after scrolling is Fallen Angels.
+    check(std::abs(ctrl->getParamNormalized(otherworld::Bass)-.42)<.01,"Scrolled preset row did not load");
+    wheel(WHEEL_DELTA);
+    click(430,212); // Dark Monastery; the browser should remain open.
     check(ctrl->getParamNormalized(otherworld::Bass)>.71 && ctrl->getParamNormalized(otherworld::Formant)<.22,
-          "Factory patch did not change host parameters");
+          "Single click in the preset browser did not load Dark Monastery");
+    SendMessageW(child, WM_LBUTTONDBLCLK, MK_LBUTTON, point(430,241));
+    SendMessageW(child, WM_LBUTTONUP, 0, point(430,241));
+    pump();
+    pump(); // Let the closing animation release the modal hitbox.
+    check(std::abs(ctrl->getParamNormalized(otherworld::Bass)-.42)<.01,
+          "Double click in the open browser did not load Fallen Angels");
+    click(460,40); // The previous-preset arrow must be reachable after closing.
+    check(ctrl->getParamNormalized(otherworld::Bass)>.71, "Double click did not close the preset browser");
+    click(650,40);
+    pump();
+    click(430,241); // Load Fallen Angels, then save it to the user library.
+    const auto library=profile/L"OtherworldChoir"/L"PresetLibrary.txt";
+    const auto dismissName=[&](int x,int y) {
+      click(x,y);
+      const HWND edit=FindWindowExW(child,nullptr,L"Edit",nullptr);
+      check(edit!=nullptr,"Browser did not open the name field");
+      SetWindowTextW(edit,L"Discard this name");
+      SendMessageW(edit,WM_KILLFOCUS,reinterpret_cast<WPARAM>(parent),0);
+      pump();
+      check(!FindWindowExW(child,nullptr,L"Edit",nullptr) && !std::filesystem::exists(library),
+            "Losing focus did not discard the pending name");
+    };
+    dismissName(147,299); // New category.
+    dismissName(420,523); // Save Current.
+    const auto nameEntry=[&](const wchar_t* name) {
+      const HWND edit=FindWindowExW(child,nullptr,L"Edit",nullptr);
+      check(edit!=nullptr,"Browser did not open the name field");
+      SetWindowTextW(edit,name);
+      SendMessageW(edit,WM_KEYDOWN,VK_RETURN,0);
+      pump();
+    };
+    click(147,299); // Plus row immediately after User.
+    nameEntry(L"Smoke Category");
+    click(420,523);
+    nameEntry(L"Smoke Preset");
+    check(std::filesystem::exists(profile/L"OtherworldChoir"/L"PresetLibrary.txt"),"Save Current did not persist the library");
+    click(770,183); // Favorite the new preset in the custom category.
+    click(160,241); // Factory.
+    SendMessageW(child,WM_LBUTTONDOWN,MK_LBUTTON,point(430,212)); // Drag Dark Monastery above Otherworld.
+    SendMessageW(child,WM_MOUSEMOVE,MK_LBUTTON,point(430,175));
+    SendMessageW(child,WM_LBUTTONUP,0,point(430,175));
+    pump();
+    check(std::abs(ctrl->getParamNormalized(otherworld::Bass)-.42)<.01,"Reordering changed the active sound");
+    click(430,183);
+    check(ctrl->getParamNormalized(otherworld::Bass)>.71,"Factory category did not expose Dark Monastery");
+    click(160,212); // Favorites.
+    click(430,183); // Saved user preset.
+    check(std::abs(ctrl->getParamNormalized(otherworld::Bass)-.42)<.01,"Saved preset was not available in Favorites");
+    click(776,104);
+    pump();
+    check(std::filesystem::exists(library),"Preset library disappeared after editing");
+    std::filesystem::remove_all(profile);
     if (screens) {
       notes.count=0;
       notes.add(true,55,0);
@@ -277,6 +358,31 @@ int wmain(int argc, wchar_t** argv) {
     std::printf("Motion drag: %.3f -> %.3f\n",oldAmount,ctrl->getParamNormalized(otherworld::Amount));
     check(std::abs(ctrl->getParamNormalized(otherworld::Amount)-oldAmount)>.001,"Motion amount did not respond");
     click(87,90);
+    ViewRect smaller(0,0,bounds.right*3/4,bounds.bottom);
+    check(view->canResize()==kResultOk && view->checkSizeConstraint(&smaller)==kResultOk &&
+          smaller.getHeight()<bounds.bottom &&
+          std::abs(double(smaller.getHeight())/smaller.getWidth()-706./920.)<.002,
+          "Host resize did not preserve editor aspect ratio");
+    check(view->onSize(&smaller)==kResultOk && GetClientRect(child,&bounds) &&
+          std::abs(bounds.right-smaller.getWidth())<=1 && std::abs(bounds.bottom-smaller.getHeight())<=1,
+          "Editor window did not resize to fit the host request");
+    click(210,90);
+    click(474,385);
+    check(ctrl->getParamNormalized(otherworld::Freeze)>.9,"Controls were not clickable after proportional resize");
+    ViewRect reported;
+    check(view->getSize(&reported)==kResultOk && reported.getWidth()==bounds.right &&
+          reported.getHeight()==bounds.bottom,"Editor reported stale dimensions after a host resize");
+    ResizeFrame frame;
+    check(view->setFrame(&frame)==kResultOk,"Could not attach the test host frame");
+    ViewRect unconstrained(0,0,bounds.right*9/8,bounds.bottom*5/4);
+    check(view->onSize(&unconstrained)==kResultOk && frame.calls==1 &&
+          std::abs(double(frame.requested.getHeight())/frame.requested.getWidth()-706./920.)<.002,
+          "Editor did not ask the host wrapper to match a proportional view");
+    check(view->getSize(&reported)==kResultOk && GetClientRect(child,&bounds) &&
+          reported.getWidth()==bounds.right && reported.getHeight()==bounds.bottom &&
+          std::abs(frame.requested.getWidth()-bounds.right)<=1 && std::abs(frame.requested.getHeight()-bounds.bottom)<=1,
+          "Host wrapper, reported dimensions, and editor view disagree after correction");
+    view->setFrame(nullptr);
     check(view->removed() == kResultOk, "Editor could not detach");
     view->release();
     DestroyWindow(parent);

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Knob" xmlns="http://www.w3.org/2000/svg" width="114.29" height="114.29" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 114.29 114.29">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: none;
+        stroke: #90a0b3;
+        stroke-width: .5px;
+      }
+
+      .cls-1, .cls-2 {
+        stroke-miterlimit: 10;
+      }
+
+      .cls-3, .cls-4, .cls-5 {
+        fill: #5b6772;
+      }
+
+      .cls-4 {
+        font-family: Jost-Medium, Jost;
+        font-size: 15px;
+        font-weight: 500;
+      }
+
+      .cls-5 {
+        font-family: Corbel-Bold, Corbel;
+        font-size: 20px;
+        font-weight: 700;
+      }
+
+      .cls-2 {
+        fill: url(#_Безымянный_градиент_15);
+        stroke: #5b6772;
+        stroke-width: 2px;
+      }
+    </style>
+    <radialGradient id="_Безымянный_градиент_15" data-name="Безымянный градиент 15" cx="56.15" cy="70.54" fx="56.15" fy="70.54" r="32.62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2f7ff"/>
+      <stop offset=".45" stop-color="#f0f5fd"/>
+      <stop offset=".61" stop-color="#e9eff8"/>
+      <stop offset=".73" stop-color="#dde4ef"/>
+      <stop offset=".82" stop-color="#ccd5e2"/>
+      <stop offset=".9" stop-color="#b6c2d0"/>
+      <stop offset=".97" stop-color="#9caabc"/>
+      <stop offset="1" stop-color="#90a0b3"/>
+    </radialGradient>
+  </defs>
+  <path id="Value_Progress" class="cls-1" d="M20.9,90.89c-3.57-6.19-5.45-13.21-5.45-20.35,0-22.33,18.37-40.7,40.7-40.7"/>
+  <circle id="KnobBody" class="cls-2" cx="56.15" cy="70.54" r="32.62"/>
+  <rect id="KnobPointer" class="cls-3" x="49.78" y="32.25" width="12.75" height="12.75" transform="translate(43.76 -28.39) rotate(45)"/>
+  <rect id="StartPoint" class="cls-3" x="19.79" y="89.86" width="2.22" height="2.22" transform="translate(111.87 70.07) rotate(90)"/>
+  <rect id="EndPoint" class="cls-3" x="90.27" y="89.78" width="2.22" height="2.22" transform="translate(182.27 -.48) rotate(90)"/>
+  <text id="Value_txt" class="cls-4" transform="translate(40.85 75.49)"><tspan x="0" y="0">50%</tspan></text>
+  <text id="Value_txt-2" data-name="Value_txt" class="cls-5" transform="translate(35.81 22.36)"><tspan x="0" y="0">Rate</tspan></text>
+</svg>

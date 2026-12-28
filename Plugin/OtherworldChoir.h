@@ -9,6 +9,10 @@ public:
   void OnReset() override;
   void ProcessMidiMsg(const iplug::IMidiMsg& msg) override;
   void ProcessBlock(iplug::sample** inputs, iplug::sample** outputs, int frames) override;
+#if IPLUG_EDITOR
+  bool ConstrainEditorResize(int& width, int& height) const override;
+  void OnParentWindowResize(int width, int height) override;
+#endif
 #if defined(VST3_API)
   Steinberg::tresult PLUGIN_API setState(Steinberg::IBStream* stream) override;
   Steinberg::tresult PLUGIN_API getMidiControllerAssignment(Steinberg::int32 busIndex, Steinberg::int16 channel,
@@ -30,6 +34,9 @@ public:
   const Display& display() const { return display_; }
 
 private:
+#if IPLUG_EDITOR
+  bool correctingHostResize_ = false;
+#endif
   struct Event { iplug::IMidiMsg midi; unsigned order; };
   unsigned cursor_ = 0;
   otherworld::Choir choir_;

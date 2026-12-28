@@ -12,6 +12,12 @@
 using namespace iplug;
 using namespace otherworld;
 
+#if IPLUG_EDITOR
+namespace {
+constexpr float minEditorScale=.5f, maxEditorScale=2.f;
+}
+#endif
+
 OtherworldChoir::OtherworldChoir(const InstanceInfo& info)
   : iplug::Plugin(info, MakeConfig(ParamCount, 1)) {
   for (int i = 0; i < ParamCount; ++i) {
@@ -32,11 +38,54 @@ OtherworldChoir::OtherworldChoir(const InstanceInfo& info)
 #if IPLUG_EDITOR
   using namespace igraphics;
   mMakeGraphicsFunc = [this] {
-    return MakeGraphics(*this, PLUG_WIDTH, PLUG_HEIGHT, PLUG_FPS, GetScaleForScreen(PLUG_WIDTH, PLUG_HEIGHT));
+    const float scale=std::clamp(GetScaleForScreen(PLUG_WIDTH, PLUG_HEIGHT),minEditorScale,maxEditorScale);
+    auto* graphics=MakeGraphics(*this, PLUG_WIDTH, PLUG_HEIGHT, PLUG_FPS, scale);
+    graphics->SetScaleConstraints(minEditorScale,maxEditorScale);
+    return graphics;
   };
   mLayoutFunc = [](IGraphics* graphics) { LayoutChoirEditor(*graphics); };
 #endif
 }
+
+#if IPLUG_EDITOR
+bool OtherworldChoir::ConstrainEditorResize(int& width,int& height) const {
+  const auto* graphics=GetUI();
+  const double dpi=graphics ? graphics->GetPlatformWindowScale() : 1.;
+  const double baseWidth=PLUG_WIDTH*dpi, baseHeight=PLUG_HEIGHT*dpi;
+  const double x=width/baseWidth, y=height/baseHeight;
+  const double scale=std::clamp(std::min(x,y),double(minEditorScale),double(maxEditorScale));
+  // Pixel rounding is allowed for sizes already at the design aspect ratio.
+  if (std::abs(width-baseWidth*scale)<=1. && std::abs(height-baseHeight*scale)<=1.) return true;
+  width=int(std::lround(baseWidth*scale));
+  height=int(std::lround(baseHeight*scale));
+  return false;
+}
+
+void OtherworldChoir::OnParentWindowResize(int width,int height) {
+  if (auto* graphics=GetUI()) {
+    const int requestedWidth=width, requestedHeight=height;
+    ConstrainEditorResize(width,height);
+    const double dpi=graphics->GetPlatformWindowScale();
+    // Match the rounded host dimensions with a single draw scale.
+    const float scale=float(std::max(width/(PLUG_WIDTH*dpi),height/(PLUG_HEIGHT*dpi)));
+    graphics->Resize(PLUG_WIDTH,PLUG_HEIGHT,std::nextafter(scale,maxEditorScale+1.f),false);
+    const int actualWidth=int(graphics->WindowWidth()*dpi);
+    const int actualHeight=int(graphics->WindowHeight()*dpi);
+
+    // Some hosts send onSize/set_size without applying the aspect constraint.
+    // Ask the wrapper to fit the view just as we do for an in-editor drag.
+    if (!correctingHostResize_ &&
+        (std::abs(requestedWidth-actualWidth)>1 || std::abs(requestedHeight-actualHeight)>1)) {
+      correctingHostResize_=true;
+      SetEditorSize(requestedWidth,requestedHeight);
+      EditorResize(actualWidth,actualHeight);
+      correctingHostResize_=false;
+    }
+    // iPlug2's host-driven resize path does not update getSize() on Windows.
+    SetEditorSize(int(graphics->WindowWidth()*dpi),int(graphics->WindowHeight()*dpi));
+  }
+}
+#endif
 
 Params OtherworldChoir::readParams() const {
   Params p{};

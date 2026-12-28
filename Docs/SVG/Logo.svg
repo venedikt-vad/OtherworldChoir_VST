@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Logo" xmlns="http://www.w3.org/2000/svg" width="330.86" height="114.29" viewBox="0 0 330.86 114.29">
+  <defs>
+    <style>
+      .cls-1 {
+        letter-spacing: 0em;
+      }
+
+      .cls-2 {
+        letter-spacing: -.05em;
+      }
+
+      .cls-3 {
+        fill: #5b6772;
+        font-size: 9.02px;
+      }
+
+      .cls-3, .cls-4 {
+        font-family: Corbel-Bold, Corbel;
+        font-weight: 700;
+      }
+
+      .cls-5 {
+        letter-spacing: -.02em;
+      }
+
+      .cls-4 {
+        font-size: 23.09px;
+      }
+
+      .cls-4, .cls-6 {
+        fill: #f2f7ff;
+      }
+
+      .cls-7 {
+        letter-spacing: -.04em;
+      }
+    </style>
+  </defs>
+  <g id="ICON">
+    <polygon class="cls-6" points="155.21 67.6 175.65 67.6 175.65 26.41 165.43 16.2 155.21 26.42 155.21 67.6"/>
+    <polygon class="cls-6" points="178.18 28.95 178.18 67.6 191.13 67.6 191.13 41.9 178.18 28.95"/>
+    <polygon class="cls-6" points="152.67 28.96 139.73 41.9 139.73 67.6 152.67 67.6 152.67 28.96"/>
+  </g>
+  <text class="cls-4" transform="translate(52.76 92.08)"><tspan class="cls-5" x="0" y="0">O</tspan><tspan x="16.39" y="0">THERWORLD</tspan><tspan class="cls-7" x="154.05" y="0"> </tspan><tspan x="157.91" y="0">CHOIR</tspan></text>
+  <text class="cls-3" transform="translate(53.27 74.33)"><tspan x="0" y="0">V</tspan><tspan class="cls-2" x="5.75" y="0">V</tspan><tspan class="cls-1" x="11.02" y="0">AD</tspan></text>
+</svg>

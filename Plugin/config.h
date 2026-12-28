@@ -31,5 +31,5 @@
 #define PLUG_HEIGHT 706
 #define PLUG_FPS 30
 #define PLUG_SHARED_RESOURCES 0
-#define PLUG_HOST_RESIZE 0
+#define PLUG_HOST_RESIZE 1
 #define VST3_SUBCATEGORY "Instrument|Synth"

@@ -31,7 +31,11 @@ CMake remembers the dependency path. Ordinary fresh CMake builds remain VST3-onl
 
 ## Getting started
 
-Click the name at the top to browse the 12 factory sounds and the initial **Otherworld** patch. The arrows step through the factory bank. Start with **Dark Monastery** for a lower register, **Fallen Angels** for descending shimmer or **Cosmic Prayer** for slowly evolving vowels. **Save** writes a `.owc` file; use **Open saved preset...** in the same menu to recall it. Save the FL Studio project to recall edits without a separate preset file.
+Click the preset name at the top to open the **Preset Browser**. Choose a category on the left and click a preset on the right to load it. Double-click to load it and close the browser. The header arrows step through the library. Start with **Dark Monastery** for a lower register, **Fallen Angels** for descending shimmer or **Cosmic Prayer** for slowly evolving vowels.
+
+- **Save Current** captures the current settings. **Import** copies an existing `.owc` file into your library; **Export** writes a copy of the selected preset. Save and import use the selected user category, or **User** if you're browsing All Presets, Favorites, or Factory.
+- Click **+** at the bottom of the category list to add a category. Drag preset rows to reorder them. Right-click a user preset for **Rename**, **Change Category**, and **Delete**.
+- Click the diamond beside a preset to toggle it in **Favorites**. A filled diamond marks a favorite. The plugin remembers presets, categories, ordering, and favorites across sessions in your local Windows user profile. Save your DAW project to recall unsaved edits to a sound.
 
 ### Choir
 
@@ -46,7 +50,7 @@ Click the name at the top to browse the 12 factory sounds and the initial **Othe
 
 The signal passes through Character → Chorus → Reverb with shimmer → Output. **Mix** at zero bypasses the corresponding wet signal.
 
-- **Character:** cutoff and resonance shape a low-pass filter. Darkness rolls off treble and emphasizes lows. Warmth applies soft saturation. The blue line previews the filter over the live mint output spectrum.
+- **Character:** cutoff and resonance shape a low-pass filter. Darkness rolls off treble and emphasizes lows. Warmth applies soft saturation. The slate-gray line previews the filter over the live black output spectrum.
 - **Chorus:** 1–8 modulated stereo delays. This count is independent of Singers. Rate, depth, feedback and stereo spread set their movement. The display shows a two-second window of the left delay paths.
 - **Reverb:** size changes the internal delay lengths, pre-delay offsets the onset, diffusion scatters early reflections, and modulation moves the delay taps. Tone controls high-frequency damping; low cut filters the input. The preview illustrates early reflections and five seconds of decay. **Freeze** captures the current room tail. Engage it after playing a chord, then turn it off to let the room decay. The audio in the frozen buffer is not stored with a patch.
 - **Shimmer:** feeds shifted room audio back into the reverb. Select Heaven (+12), Abyss (−12), Fifth (+7) or Dual (both octaves). Pitch trim adds ±12 semitones. The small knob beside **Reverb** mixes the entire wet signal, including shimmer. Feedback adds recirculation without cutting the fresh room signal, and damping softens it.
@@ -59,7 +63,7 @@ Sound controls are host parameters. The synth responds to note velocity, sustain
 
 ### Reading the displays
 
-- The formant plot shows which frequencies the selected vowel emphasizes. The stereo scope shows the output common to both channels (mint) and their difference (violet). The L/R bars display output peaks.
+- The formant plot shows which frequencies the selected vowel emphasizes. The stereo scope shows the output common to both channels (black) and their difference (slate gray). The L/R bars display output peaks.
 - The ADSR graph follows the envelope gain curve. Short segments are expanded for visibility and the sustain section is illustrative: its duration is controlled by the held key or pedal.
 - Drag vertically from the number or rim of a knob. Hold Shift for fine adjustments and double-click to reset. For lower CPU use, reduce Singers or mute unused layers. Output controls final level before soft limiting.
 
