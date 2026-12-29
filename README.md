@@ -6,6 +6,8 @@
 
 OtherworldChoir 2.1 is a sample-free choir synthesizer for 64-bit Windows DAWs (VST3 and CLAP). Play a note or chord and it builds a choir in real time, with 1–16 singers per note and up to 16 simultaneous notes. Hold the keys to sustain the choir indefinitely, sweep between AAH, OOH, and EEH, or add octave layers and shimmer to turn a simple chord into a moving vocal texture.
 
+[Download on itch.io](https://venediktvad.itch.io/vst-otherworld-choir) · [Watch the showcase on YouTube](https://www.youtube.com/watch?v=KGM_KWK3aZ4)
+
 <details>
 <summary><strong>Screenshots</strong></summary>
 
