@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="330.86" height="114.29" viewBox="0 0 330.86 114.29" role="img" aria-label="OtherworldChoir by VVAD">
+  <rect width="330.86" height="114.29" rx="10" fill="#1b1c1e"/>
+  <g fill="#f2f7ff">
+    <polygon points="155.21 67.6 175.65 67.6 175.65 26.41 165.43 16.2 155.21 26.42 155.21 67.6"/>
+    <polygon points="178.18 28.95 178.18 67.6 191.13 67.6 191.13 41.9 178.18 28.95"/>
+    <polygon points="152.67 28.96 139.73 41.9 139.73 67.6 152.67 67.6 152.67 28.96"/>
+  </g>
+  <g font-family="Corbel, 'Segoe UI', Arial, sans-serif" font-weight="700">
+    <text x="52.76" y="92.08" font-size="23.09" textLength="225.34" lengthAdjust="spacingAndGlyphs" fill="#f2f7ff">OTHERWORLD CHOIR</text>
+    <text x="53.27" y="74.33" font-size="9.02" fill="#a8b5c5">VVAD</text>
+  </g>
+</svg>

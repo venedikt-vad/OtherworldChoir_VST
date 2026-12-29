@@ -284,6 +284,7 @@ int wmain(int argc, wchar_t** argv) {
     click(430,212); // Dark Monastery; the browser should remain open.
     check(ctrl->getParamNormalized(otherworld::Bass)>.71 && ctrl->getParamNormalized(otherworld::Formant)<.22,
           "Single click in the preset browser did not load Dark Monastery");
+    if (screens) capture(child,bounds,L"preset-browser.png");
     SendMessageW(child, WM_LBUTTONDBLCLK, MK_LBUTTON, point(430,241));
     SendMessageW(child, WM_LBUTTONUP, 0, point(430,241));
     pump();
@@ -332,6 +333,10 @@ int wmain(int argc, wchar_t** argv) {
     click(160,212); // Favorites.
     click(430,183); // Saved user preset.
     check(std::abs(ctrl->getParamNormalized(otherworld::Bass)-.42)<.01,"Saved preset was not available in Favorites");
+    if (screens) {
+      click(160,241); // Show a factory sound rather than the test fixture.
+      click(430,241); // Fallen Angels after reordering.
+    }
     click(776,104);
     pump();
     check(std::filesystem::exists(library),"Preset library disappeared after editing");
@@ -345,6 +350,9 @@ int wmain(int argc, wchar_t** argv) {
       }
       pump();
       capture(child,bounds,L"choir.png");
+      click(43,658);
+      capture(child,bounds,L"dark-mode.png");
+      click(43,658);
     }
     click(159,40);
     if (screens) capture(child,bounds,L"effects.png");
@@ -421,7 +429,6 @@ int wmain(int argc, wchar_t** argv) {
     check(backgroundIsDark(),"Theme button did not switch to dark mode");
     click(251,40);
     check(backgroundIsDark(),"Changing tabs restored a light backdrop");
-    if (screens) capture(child,bounds,L"dark-mode.png");
     reopen();
     check(backgroundIsDark(),"Reopened editor did not restore dark mode");
     click(43,658);

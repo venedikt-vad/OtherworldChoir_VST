@@ -1,0 +1,38 @@
+OtherworldChoir License 1.0
+
+Copyright (c) Kozlov Venedikt Vadimovich (VVAD)
+https://v-vad.ru/
+
+This license applies to the original OtherworldChoir software, source code,
+presets, documentation, and artwork distributed with the project (the
+"Work"). Third-party components remain under their own licenses; see
+THIRD-PARTY-NOTICES.txt and the upstream dependencies.
+
+1. Use and modification. You may use, copy, and modify the Work for private
+   or commercial purposes, subject to the attribution requirement below.
+   You may sell or otherwise monetize music, recordings, and other creative
+   output made using the plug-in. This license does not restrict distribution
+   of that output merely because it was made with the plug-in.
+
+2. Redistribution. You may redistribute the Work, modified or unmodified,
+   as source or binaries, only free of charge and not for profit. You may
+   not sell or license copies for a fee, bundle them with a paid product or
+   service, or otherwise redistribute them for direct or indirect financial
+   gain. Each redistribution must include this license, retain applicable
+   copyright and third-party notices, and clearly identify modified
+   versions as modified. You may not relicense the Work on different terms.
+
+3. Attribution. Do not remove, hide, or replace the original author credit
+   (Kozlov Venedikt Vadimovich / VVAD) or author link (https://v-vad.ru/) in
+   the plug-in's creator info (the panel opened by clicking the logo).
+   If a modified version replaces that panel, its equivalent must keep the
+   original author name and link visible and the link clickable. Keep the
+   credit and link in any accompanying documentation or packaging where
+   they already appear. You may add your own credits, but may not imply
+   that VVAD endorses your version.
+
+4. No warranty. The Work is provided "as is", without any express or
+   implied warranty, including merchantability, fitness for a particular
+   purpose, and non-infringement. To the maximum extent permitted by law,
+   the author is not liable for claims, damages, or other liability arising
+   from use of or inability to use the Work.

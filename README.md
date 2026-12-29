@@ -1,37 +1,40 @@
+<p align="center">
+  <img src="Docs/SVG/Logo-README.svg" alt="OtherworldChoir logo by VVAD" width="330" />
+</p>
+
 # OtherworldChoir
 
-OtherworldChoir 2.1 is a 64-bit Windows instrument (VST3 and CLAP) built in C++20 with iPlug2. It synthesizes 1–16 singers per MIDI note, with up to 16 simultaneous notes. Hold a note or chord to sustain the vowel indefinitely; no samples are required.
+OtherworldChoir 2.1 is a sample-free choir synthesizer for 64-bit Windows DAWs (VST3 and CLAP). Play a note or chord and it builds a choir in real time, with 1–16 singers per note and up to 16 simultaneous notes. Hold the keys to sustain the choir indefinitely, sweep between AAH, OOH, and EEH, or add octave layers and shimmer to turn a simple chord into a moving vocal texture.
 
-## Install in FL Studio
+<details>
+<summary><strong>Screenshots</strong></summary>
 
-1. Close FL Studio, run the setup EXE and select VST3. Keep the standard folder unless your host scans another location. For a local VST3-only install from an existing Release build, run **`Install-OtherworldChoir.cmd`** instead.
-2. In FL Studio, open **Options → Manage plugins**, turn on **Verify plugins**, and click **Find installed plugins**. For an updated build, also enable **Rescan previously verified plugins**.
-3. Add **OtherworldChoir** as a generator in the Channel Rack. Hold a chord around MIDI notes 48–67 and move your mod wheel (MIDI CC1) or the **Vowel Morph** slider to sweep from AAH through OOH to EEH.
+![Choir tab with vowel morph, singer positions, envelope, and octave layers](screenshots/choir.png)
 
-Build output: `build-release/out/OtherworldChoir.vst3`.
+| Effects | Vowel motion |
+| --- | --- |
+| [![Effects tab with chorus, filter, reverb, and shimmer](screenshots/effects.png)](screenshots/effects.png) | [![Motion tab showing the vowel modulation curves](screenshots/motion.png)](screenshots/motion.png) |
+| **Preset browser** | **Dark mode** |
+| [![Preset browser with the built-in preset list](screenshots/preset-browser.png)](screenshots/preset-browser.png) | [![Choir tab in dark mode](screenshots/dark-mode.png)](screenshots/dark-mode.png) |
 
-## Build the Windows installer
+</details>
 
-Run `.\Build-Installer.cmd` from PowerShell in a prepared checkout. It builds both Release formats and creates `build-release/installer/OtherworldChoir-<version>-Windows-x64-Setup.exe`. Distribute just that EXE. Users can select VST3, CLAP or both, choose each scan folder independently, and uninstall through Windows Settings → Apps. To remove a previously installed format or move it without leaving a duplicate, uninstall before reinstalling.
+<details>
+<summary><strong>How to install</strong></summary>
 
-The build generates the wizard artwork and setup icon from `Docs/SVG/Logo.svg` and the plug-in's color palette. In the format picker, a filled diamond means selected; use Tab and Space to change selections with the keyboard. Windows High Contrast uses the standard Inno Setup format picker.
+1. Close your DAW and run `OtherworldChoir-<version>-Windows-x64-Setup.exe`. Review the license and select **VST3**, **CLAP**, or both, depending on what your host supports. Keep the standard scan folders unless your DAW is configured to use different ones.
+2. Open your DAW, rescan plug-ins, and load **OtherworldChoir** on an instrument track. In FL Studio, install **VST3**, then open **Options → Manage plugins**, turn on **Verify plugins**, and click **Find installed plugins**. When updating, also enable **Rescan previously verified plugins**. Add OtherworldChoir as a generator in the Channel Rack.
 
-On a fresh machine, prepare iPlug2 and VST3 as described under **Build and test** below. Install Inno Setup 6.3+ (6.x) with `ISCC.exe` in its default location or on PATH. For a fresh iPlug2 checkout with only placeholder CLAP folders, run:
+Uninstall through **Windows Settings → Apps**. Uninstall before changing formats or scan folders to avoid leaving duplicate plug-ins behind. For a local VST3-only install from an existing Release build, run `Install-OtherworldChoir.cmd`.
 
-```powershell
-$deps = "$iplug/Dependencies/IPlug"
-Move-Item "$deps/CLAP_SDK" "$deps/CLAP_SDK-placeholder"
-Move-Item "$deps/CLAP_HELPERS" "$deps/CLAP_HELPERS-placeholder"
-git clone https://github.com/free-audio/clap.git "$deps/CLAP_SDK"
-git -C "$deps/CLAP_SDK" checkout --detach e0657772aac32bb40ab383d9bc2e342ee77aab6a
-git clone https://github.com/free-audio/clap-helpers.git "$deps/CLAP_HELPERS"
-git -C "$deps/CLAP_HELPERS" checkout --detach a380c978f429103e08afc1d17e9efbf3e3c96ee2
-.\Build-Installer.cmd "-DIPLUG2_DIR=$iplug"
-```
+</details>
 
-CMake remembers the dependency path. Ordinary fresh CMake builds remain VST3-only unless `-DOTHERWORLD_BUILD_CLAP=ON` is set.
+<details>
+<summary><strong>How to use</strong></summary>
 
-## Getting started
+### Getting started
+
+Hold a chord around MIDI notes 48–67 and move the **Vowel Morph** slider or your mod wheel (MIDI CC1). Use **Choir** to shape the voices, **Effects** to set the space, and **Motion** to animate the vowel over time.
 
 Click the preset name at the top to open the **Preset Browser**. Choose a category on the left and click a preset on the right to load it. Double-click to load it and close the browser. The header arrows step through the library. Start with **Dark Monastery** for a lower register, **Fallen Angels** for descending shimmer or **Cosmic Prayer** for slowly evolving vowels.
 
@@ -71,9 +74,12 @@ Sound controls are host parameters. The synth responds to note velocity, sustain
 - The ADSR graph follows the envelope gain curve. Short segments are expanded for visibility and the sustain section is illustrative: its duration is controlled by the held key or pedal.
 - Drag vertically from the number or rim of a knob. Hold Shift for fine adjustments and double-click to reset. For lower CPU use, reduce Singers or mute unused layers. Output controls final level before soft limiting.
 
-## Build and test
+</details>
 
-Use Visual Studio 2022 with **Desktop development with C++** and a Windows SDK, CMake 3.21+, and Git. If KickBass already builds on this machine, use the same prepared `IPLUG2_DIR`. For a fresh dependency setup in PowerShell:
+<details>
+<summary><strong>Build, test, and package</strong></summary>
+
+Use Visual Studio 2022 with **Desktop development with C++** and a Windows SDK (MSVC x64 with C++20), CMake 3.21+, and Git. Set `IPLUG2_DIR` to a prepared checkout, or install the pinned dependencies in PowerShell:
 
 ```powershell
 $iplug = "$HOME/otherworld-iplug2"
@@ -100,4 +106,59 @@ The tests cover vowel spectra, all factory patches, octave layers, envelope and 
 & build-release/Plugin/Release/OtherworldVst3Smoke.exe build-release/out/OtherworldChoir.vst3/Contents/x86_64-win/OtherworldChoir.vst3 --editor
 ```
 
-Use `--screens` instead of `--editor` to write `choir.png`, `effects.png`, `motion.png` and `dark-mode.png` in the working directory. For DSP-only builds without the framework or SDK, configure a separate build directory with `-DOTHERWORLD_BUILD_PLUGIN=OFF`.
+On a fresh build, VST3 is enabled by default and is built to `build-release/out/OtherworldChoir.vst3`. To also build CLAP, install the dependencies below and configure with `-DOTHERWORLD_BUILD_CLAP=ON`; the CLAP module is `build-release/out/OtherworldChoir.clap`. For core-only builds without the plug-in framework or SDKs, configure a separate build directory with `-DOTHERWORLD_BUILD_PLUGIN=OFF`.
+
+To refresh the screenshots, run the VST3 smoke host in a visible Windows desktop session:
+
+```powershell
+Push-Location screenshots
+try {
+    & ../build-release/Plugin/Release/OtherworldVst3Smoke.exe ../build-release/out/OtherworldChoir.vst3/Contents/x86_64-win/OtherworldChoir.vst3 --screens
+} finally {
+    Pop-Location
+}
+```
+
+### Build the Windows installer
+
+Prepare iPlug2 and the VST3 SDK as above. Install **Inno Setup 6.3 or later (6.x)** with `ISCC.exe` in its default location or on `PATH`. For a fresh iPlug2 checkout with placeholder CLAP folders, run:
+
+```powershell
+$deps = "$iplug/Dependencies/IPlug"
+Move-Item "$deps/CLAP_SDK" "$deps/CLAP_SDK-placeholder"
+Move-Item "$deps/CLAP_HELPERS" "$deps/CLAP_HELPERS-placeholder"
+git clone https://github.com/free-audio/clap.git "$deps/CLAP_SDK"
+git -C "$deps/CLAP_SDK" checkout --detach e0657772aac32bb40ab383d9bc2e342ee77aab6a
+git clone https://github.com/free-audio/clap-helpers.git "$deps/CLAP_HELPERS"
+git -C "$deps/CLAP_HELPERS" checkout --detach a380c978f429103e08afc1d17e9efbf3e3c96ee2
+.\Build-Installer.cmd "-DIPLUG2_DIR=$iplug"
+```
+
+The script builds both Release formats and creates `build-release/installer/OtherworldChoir-<version>-Windows-x64-Setup.exe`. If CMake already has the correct dependency path cached, run `.\Build-Installer.cmd` without arguments. The wizard displays the license and installs a copy alongside the third-party notices. Setup artwork is built from `Docs/SVG/Logo.svg` and the plug-in palette. In the format picker, a filled diamond means selected; use Tab and Space to change selections. Windows High Contrast uses the standard Inno Setup picker.
+
+</details>
+
+<details>
+<summary><strong>Libraries and fonts</strong></summary>
+
+| Component | Used for |
+| --- | --- |
+| [iPlug2](https://github.com/iPlug2/iPlug2) / IGraphics, including [Cockos WDL](https://www.cockos.com/wdl/) | Plug-in framework and editor controls |
+| [NanoVG](https://github.com/memononen/nanovg) with OpenGL 2, and [NanoSVG](https://github.com/memononen/nanosvg) | Editor drawing and SVG support via IGraphics |
+| [Steinberg VST3 SDK](https://github.com/steinbergmedia/vst3sdk), [CLAP SDK](https://github.com/free-audio/clap), [CLAP helpers](https://github.com/free-audio/clap-helpers) | DAW plug-in formats |
+| Win32 and GDI+ | Windows UI integration, screenshot capture, and installer artwork rendering |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) | Windows setup wizard and uninstaller |
+
+The editor loads **Segoe UI** (regular and bold), **Corbel Bold**, and **Jost Medium** from installed fonts. Segoe UI falls back to Arial; Corbel and Jost fall back to Segoe UI. Setup artwork uses Corbel. No font files are bundled.
+
+</details>
+
+---
+
+## Credits and AI disclosure
+
+The plug-in internals were vibe-coded with AI assistance. [VVAD (Kozlov Venedikt Vadimovich)](https://v-vad.ru/) designed the interface and UX and hand-made all visual materials. Click the plug-in logo to open the creator info.
+
+## License
+
+The [OtherworldChoir License](LICENSE.txt) allows use and modification, including use in commercial music. You may share original or modified copies free of charge and not for profit. Keep the original author's name and website link visible in the plug-in's creator info and include the license when redistributing. Third-party components retain their own licenses; see [third-party notices](THIRD-PARTY-NOTICES.txt).

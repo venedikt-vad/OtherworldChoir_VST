@@ -14,6 +14,7 @@ DisableWelcomePage=no
 WizardImageFile={#ArtworkDir}\Wizard.png
 WizardSmallImageFile={#ArtworkDir}\WizardBadge.png
 SetupIconFile={#ArtworkDir}\Setup.ico
+LicenseFile=LICENSE.txt
 OutputBaseFilename=OtherworldChoir-{#Version}-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
@@ -27,6 +28,8 @@ Name: vst3; Description: "VST3 (64-bit)"; Types: both
 Name: clap; Description: "CLAP (64-bit)"; Types: both
 
 [Files]
+Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#VST3File}"; DestDir: "{code:VstRoot}\OtherworldChoir.vst3\Contents\x86_64-win"; Components: vst3; Flags: ignoreversion
 Source: "{#ClapFile}"; DestDir: "{code:ClapRoot}"; Components: clap; Flags: ignoreversion
 
