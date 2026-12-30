@@ -1,10 +1,11 @@
 #pragma once
 
 #define PLUG_NAME "OtherworldChoir"
-#define PLUG_MFR "Otherworld Audio"
+#define PLUG_MFR "VVAD"
 #define PLUG_CLASS_NAME OtherworldChoir
 #define PLUG_VERSION_HEX 0x00020100
 #define PLUG_VERSION_STR "2.1.0"
+// Keep the VST3 class IDs stable across vendor display name changes.
 #define PLUG_UNIQUE_ID 'OwCh'
 #define PLUG_MFR_ID 'OwAu'
 #define PLUG_URL_STR ""
@@ -12,9 +13,10 @@
 #define PLUG_COPYRIGHT_STR "OtherworldChoir contributors"
 #define BUNDLE_NAME "OtherworldChoir"
 #ifdef CLAP_API
+// This is part of the published CLAP plug-in ID, not the display vendor.
 #define BUNDLE_MFR "otherworldaudio"
 #else
-#define BUNDLE_MFR "Otherworld Audio"
+#define BUNDLE_MFR PLUG_MFR
 #endif
 #define BUNDLE_DOMAIN "com"
 #define SHARED_RESOURCES_SUBPATH "OtherworldChoir"

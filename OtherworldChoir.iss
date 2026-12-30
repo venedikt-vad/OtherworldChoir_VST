@@ -2,7 +2,10 @@
 AppId=OtherworldAudio.OtherworldChoir.x64
 AppName=OtherworldChoir
 AppVersion={#Version}
-AppPublisher=Otherworld Audio
+AppPublisher=VVAD
+VersionInfoCompany=VVAD
+VersionInfoVersion={#Version}
+; Retain the existing install path and AppId for upgrades.
 DefaultDirName={autopf}\Otherworld Audio\OtherworldChoir
 DisableDirPage=yes
 DisableProgramGroupPage=yes
